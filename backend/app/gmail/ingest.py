@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import settings
 from ..models import Attachment, Customer, Mailbox, Message, SupportAddress, Suggestion, Ticket, TicketEvent
 from ..tickets.assignment import pick_assignee
 from .mime import Parsed

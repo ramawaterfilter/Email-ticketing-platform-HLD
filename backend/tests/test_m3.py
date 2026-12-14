@@ -3,7 +3,7 @@ import pytest
 from app.db import SessionLocal
 from app.gmail.send import retry_reply, send_reply
 from app.main import app
-from app.models import AppUser, Message, Ticket
+from app.models import Message, Ticket
 
 from fakes import FakeGmail, build_message
 from test_m2 import do_ingest, make_address, make_exec, make_mailbox, make_store

@@ -52,7 +52,7 @@ def test_round_robin_rotates_by_oldest_assigned(db):
     store, mailbox = make_store(db), make_mailbox(db)
     from datetime import datetime, timezone
 
-    a = make_exec(db, "a@example.com", last_assigned_at=datetime(2020, 1, 2, tzinfo=timezone.utc))
+    make_exec(db, "a@example.com", last_assigned_at=datetime(2020, 1, 2, tzinfo=timezone.utc))
     b = make_exec(db, "b@example.com", last_assigned_at=datetime(2020, 1, 1, tzinfo=timezone.utc))  # assigned longer ago
     db.commit()
     _set_assignment(db, enabled=True, strategy="round_robin")

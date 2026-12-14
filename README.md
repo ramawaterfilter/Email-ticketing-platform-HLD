@@ -49,6 +49,20 @@ cd backend
 
 Tests need the database container running and use their own database (`desk_test`).
 
+## Checks (CI, pre-commit, branch protection)
+
+`main` is protected: changes land through a pull request, and CI must pass before merge.
+
+- **CI** (`.github/workflows/ci.yml`) runs on every PR — backend `pytest` (against a Postgres
+  service) and the frontend build (`tsc --noEmit && vite build`).
+- **Pre-commit** catches problems before they're committed. One-time per clone:
+  ```
+  pip install pre-commit    # or: uv tool install pre-commit
+  pre-commit install
+  ```
+  It runs the hygiene hooks + Ruff (see `.pre-commit-config.yaml` / `ruff.toml`) on staged files.
+- **Branch ruleset:** direct pushes to `main` are blocked; force-pushes and deletion are off.
+
 ## Google sign-in setup (once)
 
 1. Google Cloud Console → create a project → **OAuth consent screen** → user type **Internal**.
