@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
@@ -104,3 +105,8 @@ api.include_router(kb.router)
 api.include_router(kb.ask_router)
 api.include_router(canned.router)
 app.include_router(api)
+
+# Prometheus metrics at /metrics. It sits at the app root, outside the /api/v1 auth gate, and
+# Caddy only proxies /api/* — so Prometheus scrapes it over the internal Docker network while it
+# stays unreachable from the public internet.
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
