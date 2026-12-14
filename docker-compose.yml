@@ -72,6 +72,62 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Observability (opt-in):  docker compose --profile monitoring up -d
+  # Grafana → http://127.0.0.1:3000 (admin / GRAFANA_ADMIN_PASSWORD). Reach it over Tailscale or an
+  # SSH tunnel; it is not exposed to the LAN. Prometheus scrapes the api, cAdvisor and node-exporter
+  # over the internal network by service name.
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.1.0
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+  # Per-container CPU/memory/restarts. privileged + /dev/kmsg is the WSL2 workaround.
+  cadvisor:
+    profiles: ["monitoring"]
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    restart: unless-stopped
+
+  # Host CPU/memory/disk (the WSL VM's view, so disk = the ext4 virtual disk).
+  node-exporter:
+    profiles: ["monitoring"]
+    image: prom/node-exporter:v1.8.2
+    command:
+      - "--path.rootfs=/host"
+    pid: host
+    volumes:
+      - /:/host:ro
+    restart: unless-stopped
+
 volumes:
   dbdata:
   caddydata:
+  promdata:
+  grafanadata:
