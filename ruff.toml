@@ -1,0 +1,9 @@
+# Shared Ruff config (used by the pre-commit hook and `ruff check` locally).
+# Deliberately minimal so it catches real bugs without reformatting the codebase.
+line-length = 120
+target-version = "py312"
+
+[lint]
+# Pyflakes only: unused imports, undefined names, duplicate args, bad f-strings.
+# These are almost always genuine mistakes, not style preferences.
+select = ["F"]

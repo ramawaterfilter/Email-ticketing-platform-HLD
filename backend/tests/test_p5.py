@@ -4,7 +4,7 @@ import app.kb_index as kb_index
 from app.db import SessionLocal
 from app.kb_index import chunk_text, embed_pending_chunks, reindex_document, retrieve
 from app.llm import build_prompt
-from app.models import KbChunk, KbDocument, Store
+from app.models import KbChunk, KbDocument
 
 from test_m2 import make_store
 from test_p2 import seed_ticket

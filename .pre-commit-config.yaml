@@ -1,0 +1,21 @@
+# Local safety net: runs on `git commit` against staged files only.
+# One-time setup per clone:  pip install pre-commit  &&  pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict        # block committing <<<<<<< conflict markers
+      - id: check-added-large-files      # block accidentally committing big blobs
+        args: ["--maxkb=1024"]
+      - id: check-yaml
+      - id: check-json
+      - id: check-case-conflict
+      - id: detect-private-key           # block committing a private key / secret
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff                         # lint changed Python; see ruff.toml (pyflakes only)
+        args: ["--fix"]
