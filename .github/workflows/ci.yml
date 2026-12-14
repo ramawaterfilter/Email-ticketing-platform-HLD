@@ -43,8 +43,9 @@ jobs:
           pip install -r requirements.txt
       - name: Run tests
         working-directory: backend
+        # `python -m pytest` (not bare `pytest`) puts backend/ on sys.path so `import app` resolves.
         # conftest.py sets the DESK_* env, applies Alembic migrations and creates desk_test.
-        run: pytest -q
+        run: python -m pytest -q
 
   frontend:
     name: Frontend build & typecheck
