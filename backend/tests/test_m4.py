@@ -158,6 +158,19 @@ def test_unassigned_ticket_is_flagged_once(db):
     assert sum("Unassigned" in s for _, s in calls) == 1
 
 
+def test_sla_disabled_sends_no_unassigned_alert(db):
+    db.merge(Setting(key="sla_enabled", value={"enabled": False}))
+    db.commit()
+    store, mailbox = seed(db)
+    make_exec(db, "m@example.com").role = "manager"
+    db.commit()
+    make_ticket(db, store, mailbox, status="new", created_at=datetime.now(UTC) - timedelta(minutes=20))
+
+    calls, notify = recorder()
+    escalate(db, notify=notify)
+    assert not any("Unassigned" in s for _, s in calls)
+
+
 def test_resolution_breach_alerts(db):
     store, mailbox = seed(db)
     make_exec(db, "m@example.com").role = "manager"
