@@ -36,10 +36,12 @@ export default function Users() {
   const storeOptions = (stores.data ?? []).map((s) => ({ value: String(s.id), label: s.name }));
 
   const save = useMutation({
-    mutationFn: ({ id, email, is_active, ...rest }: Draft) =>
+    // Send only the fields the API accepts (In schemas use extra="forbid"); the draft also
+    // carries is_available/id from the loaded user, which would 422.
+    mutationFn: ({ id, email, name, role, store_ids, max_open_tickets, is_active }: Draft) =>
       id
-        ? api<User>(`/users/${id}`, "PATCH", { ...rest, is_active })
-        : api<User>("/users", "POST", { ...rest, email }),
+        ? api<User>(`/users/${id}`, "PATCH", { name, role, store_ids, max_open_tickets, is_active })
+        : api<User>("/users", "POST", { email, name, role, store_ids, max_open_tickets }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setDraft(null);
