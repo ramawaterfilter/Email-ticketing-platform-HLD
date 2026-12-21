@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import Mailbox, Message, SyncRun
-from .client import AuthRevoked, GmailClient, HistoryExpired
+from .client import AuthRevoked, GmailClient, HistoryExpired, RateLimited
 from .ingest import ingest
 from .mime import parse_message
 
@@ -74,6 +74,9 @@ def sync_mailbox(db: Session, mailbox: Mailbox, client: GmailClient) -> SyncRun:
     except AuthRevoked as exc:
         mailbox.status = "error"
         mailbox.last_sync_error = f"access revoked: {exc}"
+        _finish(db, run, "error", str(exc))
+    except RateLimited as exc:  # temporary: stay active, the next tick retries from the same cursor
+        mailbox.last_sync_error = f"rate limited: {exc}"
         _finish(db, run, "error", str(exc))
     except Exception as exc:  # noqa: BLE001 - record and let the next tick retry
         mailbox.last_sync_error = str(exc)

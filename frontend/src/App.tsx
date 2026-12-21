@@ -5,6 +5,7 @@ import {
   Avatar,
   Badge,
   Box,
+  Button,
   Center,
   Group,
   Loader,
@@ -25,6 +26,7 @@ import {
   IconLayoutKanban,
   IconLogout,
   IconMail,
+  IconMessageReport,
   IconMessages,
   IconMoon,
   IconSparkles,
@@ -55,6 +57,11 @@ import Users from "./pages/Users";
 type Role = User["role"];
 type NavItem = { to: string; label: string; icon: Icon; roles: Role[] };
 type NavSection = { title: string; items: NavItem[] };
+
+// Feedback goes to the desk's maintainer. Everyone here signs in with Google, so open a Gmail
+// draft in a new tab rather than a mailto: link, which needs a desktop mail app to be set up.
+const FEEDBACK_EMAIL = "nicepal.m@ramawaterfilter.com";
+const FEEDBACK_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(FEEDBACK_EMAIL)}&su=${encodeURIComponent("Phoenix Gravity feedback")}`;
 
 const ALL: Role[] = ["admin", "manager", "executive"];
 const STAFF: Role[] = ["admin", "manager"];
@@ -176,6 +183,18 @@ function Shell({ user }: { user: User }) {
         <Group h="100%" px="lg" justify="space-between">
           <Brand />
           <Group gap="sm">
+            <Button
+              component="a"
+              href={FEEDBACK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="default"
+              size="sm"
+              radius="md"
+              leftSection={<IconMessageReport size={16} />}
+            >
+              Feedback
+            </Button>
             <ColorSchemeToggle />
             <UserMenu user={user} />
           </Group>

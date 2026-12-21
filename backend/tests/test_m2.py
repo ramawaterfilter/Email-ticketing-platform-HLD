@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.db import SessionLocal
+from app.gmail.client import is_rate_limit, sync_error_kind
 from app.gmail.ingest import ingest
 from app.gmail.mime import parse_message
 from app.gmail.sync import reconcile_mailbox, sync_mailbox
@@ -138,6 +139,38 @@ def test_revoked_token_errors_one_mailbox_but_others_keep_syncing(db):
     assert db.get(Mailbox, bad.id).status == "error"
     assert db.get(Mailbox, good.id).status == "active"
     assert db.query(Message).count() == 1  # the good mailbox still ingested
+
+
+def test_rate_limit_keeps_the_mailbox_active_and_the_next_sync_recovers(setup):
+    db, mailbox, store, gmail = setup
+    gmail.add(build_message("m1"))
+    gmail.rate_limited = True
+
+    run = sync_mailbox(db, mailbox, gmail)
+    assert run.status == "error"
+    assert mailbox.status == "active"  # a quota hit is temporary, not a revoked token
+    assert mailbox.last_sync_error.startswith("rate limited")
+    assert sync_error_kind(mailbox.last_sync_error) == "rate_limited"
+
+    gmail.rate_limited = False
+    assert sync_mailbox(db, mailbox, gmail).status == "ok"
+    assert mailbox.last_sync_error is None and db.query(Message).count() == 1
+
+
+def test_gmail_quota_403_is_a_rate_limit_not_an_auth_failure():
+    quota = b'{"error": {"code": 403, "errors": [{"domain": "usageLimits", "reason": "rateLimitExceeded"}]}}'
+    denied = b'{"error": {"code": 403, "errors": [{"domain": "global", "reason": "insufficientPermissions"}]}}'
+    assert is_rate_limit(403, quota) and is_rate_limit(429, b"")
+    assert not is_rate_limit(403, denied) and not is_rate_limit(403, b"not json") and not is_rate_limit(401, quota)
+
+
+def test_sync_error_kind_tags():
+    assert sync_error_kind(None) is None
+    assert sync_error_kind("rate limited: Quota exceeded") == "rate_limited"
+    # A row written by the old code, which mislabelled the quota 403:
+    assert sync_error_kind("access revoked: <HttpError 403 ... 'reason': 'rateLimitExceeded'>") == "rate_limited"
+    assert sync_error_kind("access revoked: invalid_grant: Token has been expired or revoked.") == "access_revoked"
+    assert sync_error_kind("simulated fetch failure") == "sync_error"
 
 
 def test_store_comes_from_the_delivered_address(db):

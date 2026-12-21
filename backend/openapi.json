@@ -554,6 +554,66 @@
         }
       }
     },
+    "/api/v1/settings/sla-enabled": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Sla Enabled",
+        "operationId": "get_sla_enabled_api_v1_settings_sla_enabled_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaEnabled"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Put Sla Enabled",
+        "operationId": "put_sla_enabled_api_v1_settings_sla_enabled_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlaEnabled"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlaEnabled"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/alerts": {
       "get": {
         "tags": [
@@ -597,6 +657,129 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlertSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/assignment": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Assignment",
+        "operationId": "get_assignment_api_v1_settings_assignment_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Put Assignment",
+        "operationId": "put_assignment_api_v1_settings_assignment_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Audit",
+        "operationId": "list_audit_api_v1_audit_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogOut"
+                  },
+                  "title": "Response List Audit Api V1 Audit Get"
                 }
               }
             }
@@ -1610,6 +1793,50 @@
         }
       }
     },
+    "/api/v1/reports/executives": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Exec Performance",
+        "description": "Per-executive volume + resolution over the last `days` days.",
+        "operationId": "exec_performance_api_v1_reports_executives_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecPerformance"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kb": {
       "get": {
         "tags": [
@@ -1903,6 +2130,47 @@
         }
       }
     },
+    "/api/v1/kb/ask": {
+      "post": {
+        "tags": [
+          "kb"
+        ],
+        "summary": "Ask",
+        "operationId": "ask_api_v1_kb_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KbAskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KbAskOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/canned": {
       "get": {
         "tags": [
@@ -2082,6 +2350,27 @@
         "type": "object",
         "title": "AlertSettings"
       },
+      "AssignmentSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "least_loaded",
+              "round_robin"
+            ],
+            "title": "Strategy",
+            "default": "least_loaded"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AssignmentSettings"
+      },
       "AttachmentOut": {
         "properties": {
           "id": {
@@ -2109,6 +2398,89 @@
           "size_bytes"
         ],
         "title": "AttachmentOut"
+      },
+      "AuditLogOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "actor_user_id",
+          "actor_email",
+          "action",
+          "target_type",
+          "target_id",
+          "summary",
+          "data",
+          "created_at"
+        ],
+        "title": "AuditLogOut"
       },
       "Body_upload_doc_api_v1_kb_upload_post": {
         "properties": {
@@ -2441,6 +2813,77 @@
         ],
         "title": "EventOut"
       },
+      "ExecPerformance": {
+        "properties": {
+          "from_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "To Date"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExecPerformanceRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_date",
+          "to_date",
+          "rows"
+        ],
+        "title": "ExecPerformance"
+      },
+      "ExecPerformanceRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "assigned": {
+            "type": "integer",
+            "title": "Assigned"
+          },
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved"
+          },
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "reopened": {
+            "type": "integer",
+            "title": "Reopened"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "assigned",
+          "resolved",
+          "open",
+          "reopened"
+        ],
+        "title": "ExecPerformanceRow"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2453,6 +2896,41 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "KbAskIn": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "KbAskIn"
+      },
+      "KbAskOut": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "sources": {
+            "items": {},
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "sources"
+        ],
+        "title": "KbAskOut"
       },
       "KbDocumentFromUrl": {
         "properties": {
@@ -2863,6 +3341,17 @@
       },
       "MailboxDetail": {
         "properties": {
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -2886,17 +3375,6 @@
               }
             ],
             "title": "Last Sync At"
-          },
-          "last_sync_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Sync Error"
           },
           "addresses": {
             "items": {
@@ -2924,23 +3402,52 @@
                 "type": "null"
               }
             ]
+          },
+          "last_sync_error_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "rate_limited",
+                  "access_revoked",
+                  "sync_error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error Kind",
+            "readOnly": true
           }
         },
         "type": "object",
         "required": [
+          "last_sync_error",
           "id",
           "google_email",
           "status",
           "last_sync_at",
-          "last_sync_error",
           "addresses",
           "last_sync_run",
-          "last_reconcile"
+          "last_reconcile",
+          "last_sync_error_kind"
         ],
         "title": "MailboxDetail"
       },
       "MailboxHealth": {
         "properties": {
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -2965,30 +3472,48 @@
             ],
             "title": "Last Sync At"
           },
-          "last_sync_error": {
+          "last_sync_error_kind": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "rate_limited",
+                  "access_revoked",
+                  "sync_error"
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Last Sync Error"
+            "title": "Last Sync Error Kind",
+            "readOnly": true
           }
         },
         "type": "object",
         "required": [
+          "last_sync_error",
           "id",
           "google_email",
           "status",
           "last_sync_at",
-          "last_sync_error"
+          "last_sync_error_kind"
         ],
         "title": "MailboxHealth"
       },
       "MailboxOut": {
         "properties": {
+          "last_sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Error"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -3013,25 +3538,32 @@
             ],
             "title": "Last Sync At"
           },
-          "last_sync_error": {
+          "last_sync_error_kind": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "rate_limited",
+                  "access_revoked",
+                  "sync_error"
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Last Sync Error"
+            "title": "Last Sync Error Kind",
+            "readOnly": true
           }
         },
         "type": "object",
         "required": [
+          "last_sync_error",
           "id",
           "google_email",
           "status",
           "last_sync_at",
-          "last_sync_error"
+          "last_sync_error_kind"
         ],
         "title": "MailboxOut"
       },
@@ -3397,6 +3929,18 @@
           "resolved"
         ],
         "title": "ReportStoreRow"
+      },
+      "SlaEnabled": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SlaEnabled"
       },
       "SlaPolicyIn": {
         "properties": {

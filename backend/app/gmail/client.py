@@ -4,10 +4,16 @@ so tests can swap in an in-memory fake (tests/fakes.py) with the same methods.
 
 from __future__ import annotations
 
-from typing import Protocol
+import json
+from typing import Literal, Protocol
 
 DESK_LABEL = "Desk/Ticketed"
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
+
+# Gmail reports a quota hit as 403 with one of these reasons (or as 429). The token is still fine.
+RATE_LIMIT_REASONS = ("rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded")
+
+SyncErrorKind = Literal["rate_limited", "access_revoked", "sync_error"]
 
 
 class HistoryExpired(Exception):
@@ -16,6 +22,38 @@ class HistoryExpired(Exception):
 
 class AuthRevoked(Exception):
     """Gmail returned 401 / invalid_grant: the mailbox's access was revoked."""
+
+
+class RateLimited(Exception):
+    """Gmail is throttling us (quota). Temporary: the mailbox stays active and the next tick retries."""
+
+
+def is_rate_limit(status: int, content: bytes | str | None) -> bool:
+    """True when an HTTP error from Gmail is a quota hit, not an auth failure."""
+    if status == 429:
+        return True
+    if status != 403:
+        return False
+    try:
+        errors = json.loads(content or b"")["error"]["errors"]
+        return any(e.get("reason") in RATE_LIMIT_REASONS for e in errors)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def sync_error_kind(text: str | None) -> SyncErrorKind | None:
+    """Classify a stored mailbox.last_sync_error for the UI tag.
+
+    Checks the Google reason before the prefix, so rows written by the old code
+    ("access revoked: ... rateLimitExceeded ...") are still tagged correctly.
+    """
+    if not text:
+        return None
+    if text.startswith("rate limited") or any(reason in text for reason in RATE_LIMIT_REASONS):
+        return "rate_limited"
+    if text.startswith("access revoked"):
+        return "access_revoked"
+    return "sync_error"
 
 
 class GmailClient(Protocol):
@@ -60,12 +98,15 @@ class RealGmailClient:
         from googleapiclient.errors import HttpError
 
         try:
-            return request.execute()
+            # num_retries: the Google client backs off and retries 429/5xx and rate-limit 403s itself.
+            return request.execute(num_retries=3)
         except RefreshError as exc:
             raise AuthRevoked(str(exc)) from exc
         except HttpError as exc:
             if exc.resp.status == 404:
                 raise HistoryExpired(str(exc)) from exc
+            if is_rate_limit(exc.resp.status, exc.content):  # before the 403 check: not an auth failure
+                raise RateLimited(str(exc)) from exc
             if exc.resp.status in (401, 403):
                 raise AuthRevoked(str(exc)) from exc
             raise
