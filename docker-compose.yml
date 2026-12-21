@@ -67,6 +67,9 @@ services:
       - "${DESK_HTTPS_BIND:-0.0.0.0}:${DESK_HTTPS_PORT:-443}:443"
     volumes:
       - caddydata:/data # HTTPS certificates
+    networks:
+      - default # keeps web on the project network, so it can still reach api
+      - edge # shared with the RCI project, so Caddy can reach rci-web
     depends_on:
       api:
         condition: service_healthy
@@ -131,3 +134,7 @@ volumes:
   caddydata:
   promdata:
   grafanadata:
+
+networks:
+  edge:
+    external: true # created once per machine: docker network create edge

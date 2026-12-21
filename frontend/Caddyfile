@@ -27,3 +27,10 @@
 		file_server
 	}
 }
+
+# RCI is a separate compose project. This Caddy owns ports 80/443 on the server, so it also
+# fronts RCI: rci-web is that project's alias on the shared external "edge" network.
+rama-rci.duckdns.org {
+	encode gzip
+	reverse_proxy rci-web:80
+}
