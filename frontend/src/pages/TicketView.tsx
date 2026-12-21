@@ -47,6 +47,7 @@ import {
   useTicket,
   useUsers,
 } from "../api";
+import { formatDateTime } from "../time";
 
 const STATUSES = ["new", "open", "waiting_customer", "resolved", "closed"];
 const PRIORITIES = ["low", "normal", "high", "urgent"];
@@ -320,7 +321,7 @@ function Thread({ messages }: { messages: TicketMessage[] }) {
               )}
             </Text>
             <Text size="xs" c="dimmed">
-              {new Date(m.created_at).toLocaleString()}
+              {formatDateTime(m.created_at)}
             </Text>
           </Group>
           {m.direction !== "note" && m.body_html ? (
@@ -675,7 +676,7 @@ function BottomInfo({ ticket }: { ticket: TicketDetail }) {
         <Stack gap={4}>
           {ticket.events.map((e) => (
             <Text key={e.id} size="xs" c="dimmed">
-              {new Date(e.created_at).toLocaleString()} — {e.type.replace("_", " ")}
+              {formatDateTime(e.created_at)} — {e.type.replace("_", " ")}
             </Text>
           ))}
         </Stack>

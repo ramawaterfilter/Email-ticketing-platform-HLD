@@ -2,6 +2,7 @@ import { Badge, Code, Group, Stack, Table, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../api";
+import { formatDateTime } from "../time";
 
 type AuditEntry = {
   id: number;
@@ -44,7 +45,7 @@ export default function AuditLog() {
           {log.data?.map((e) => (
             <Table.Tr key={e.id}>
               <Table.Td style={{ whiteSpace: "nowrap" }}>
-                <Text size="sm">{new Date(e.created_at).toLocaleString()}</Text>
+                <Text size="sm">{formatDateTime(e.created_at)}</Text>
               </Table.Td>
               <Table.Td>
                 <Text size="sm">{e.actor_email ?? "system"}</Text>

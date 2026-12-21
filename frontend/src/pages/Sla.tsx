@@ -140,7 +140,7 @@ function Hours() {
       <Stack gap="xs">
         <TextInput
           label="Timezone"
-          description="e.g. Asia/Kolkata"
+          description="e.g. Asia/Kolkata (IST). The opening hours below are in this timezone."
           w={260}
           value={draft.timezone}
           onChange={(e) => setDraft({ ...draft, timezone: e.currentTarget.value })}
