@@ -237,6 +237,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/sla-enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sla Enabled */
+        get: operations["get_sla_enabled_api_v1_settings_sla_enabled_get"];
+        /** Put Sla Enabled */
+        put: operations["put_sla_enabled_api_v1_settings_sla_enabled_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/alerts": {
         parameters: {
             query?: never;
@@ -248,6 +266,41 @@ export interface paths {
         get: operations["get_alerts_api_v1_settings_alerts_get"];
         /** Put Alerts */
         put: operations["put_alerts_api_v1_settings_alerts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Assignment */
+        get: operations["get_assignment_api_v1_settings_assignment_get"];
+        /** Put Assignment */
+        put: operations["put_assignment_api_v1_settings_assignment_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Audit */
+        get: operations["list_audit_api_v1_audit_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -589,6 +642,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/executives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exec Performance
+         * @description Per-executive volume + resolution over the last `days` days.
+         */
+        get: operations["exec_performance_api_v1_reports_executives_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kb": {
         parameters: {
             query?: never;
@@ -697,6 +770,23 @@ export interface paths {
         patch: operations["update_doc_api_v1_kb__doc_id__patch"];
         trace?: never;
     };
+    "/api/v1/kb/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask */
+        post: operations["ask_api_v1_kb_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/canned": {
         parameters: {
             query?: never;
@@ -744,6 +834,20 @@ export interface components {
             /** Google Chat Webhook */
             google_chat_webhook?: string | null;
         };
+        /** AssignmentSettings */
+        AssignmentSettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Strategy
+             * @default least_loaded
+             * @enum {string}
+             */
+            strategy: "least_loaded" | "round_robin";
+        };
         /** AttachmentOut */
         AttachmentOut: {
             /** Id */
@@ -754,6 +858,32 @@ export interface components {
             mime_type: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** AuditLogOut */
+        AuditLogOut: {
+            /** Id */
+            id: number;
+            /** Actor User Id */
+            actor_user_id: number | null;
+            /** Actor Email */
+            actor_email: string | null;
+            /** Action */
+            action: string;
+            /** Target Type */
+            target_type: string | null;
+            /** Target Id */
+            target_id: string | null;
+            /** Summary */
+            summary: string;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** Body_upload_doc_api_v1_kb_upload_post */
         Body_upload_doc_api_v1_kb_upload_post: {
@@ -855,10 +985,54 @@ export interface components {
              */
             created_at: string;
         };
+        /** ExecPerformance */
+        ExecPerformance: {
+            /**
+             * From Date
+             * Format: date-time
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date-time
+             */
+            to_date: string;
+            /** Rows */
+            rows: components["schemas"]["ExecPerformanceRow"][];
+        };
+        /** ExecPerformanceRow */
+        ExecPerformanceRow: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /** Assigned */
+            assigned: number;
+            /** Resolved */
+            resolved: number;
+            /** Open */
+            open: number;
+            /** Reopened */
+            reopened: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** KbAskIn */
+        KbAskIn: {
+            /** Question */
+            question: string;
+        };
+        /** KbAskOut */
+        KbAskOut: {
+            /** Answer */
+            answer: string;
+            /** Sources */
+            sources: unknown[];
         };
         /** KbDocumentFromUrl */
         KbDocumentFromUrl: {
@@ -976,6 +1150,8 @@ export interface components {
         };
         /** MailboxDetail */
         MailboxDetail: {
+            /** Last Sync Error */
+            last_sync_error: string | null;
             /** Id */
             id: number;
             /** Google Email */
@@ -984,15 +1160,17 @@ export interface components {
             status: string;
             /** Last Sync At */
             last_sync_at: string | null;
-            /** Last Sync Error */
-            last_sync_error: string | null;
             /** Addresses */
             addresses: components["schemas"]["SupportAddressOut"][];
             last_sync_run: components["schemas"]["SyncRunOut"] | null;
             last_reconcile: components["schemas"]["SyncRunOut"] | null;
+            /** Last Sync Error Kind */
+            readonly last_sync_error_kind: ("rate_limited" | "access_revoked" | "sync_error") | null;
         };
         /** MailboxHealth */
         MailboxHealth: {
+            /** Last Sync Error */
+            last_sync_error: string | null;
             /** Id */
             id: number;
             /** Google Email */
@@ -1001,11 +1179,13 @@ export interface components {
             status: string;
             /** Last Sync At */
             last_sync_at: string | null;
-            /** Last Sync Error */
-            last_sync_error: string | null;
+            /** Last Sync Error Kind */
+            readonly last_sync_error_kind: ("rate_limited" | "access_revoked" | "sync_error") | null;
         };
         /** MailboxOut */
         MailboxOut: {
+            /** Last Sync Error */
+            last_sync_error: string | null;
             /** Id */
             id: number;
             /** Google Email */
@@ -1014,8 +1194,8 @@ export interface components {
             status: string;
             /** Last Sync At */
             last_sync_at: string | null;
-            /** Last Sync Error */
-            last_sync_error: string | null;
+            /** Last Sync Error Kind */
+            readonly last_sync_error_kind: ("rate_limited" | "access_revoked" | "sync_error") | null;
         };
         /** MailboxPatch */
         MailboxPatch: {
@@ -1137,6 +1317,14 @@ export interface components {
             created: number;
             /** Resolved */
             resolved: number;
+        };
+        /** SlaEnabled */
+        SlaEnabled: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
         };
         /** SlaPolicyIn */
         SlaPolicyIn: {
@@ -1966,6 +2154,59 @@ export interface operations {
             };
         };
     };
+    get_sla_enabled_api_v1_settings_sla_enabled_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaEnabled"];
+                };
+            };
+        };
+    };
+    put_sla_enabled_api_v1_settings_sla_enabled_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlaEnabled"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaEnabled"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_alerts_api_v1_settings_alerts_get: {
         parameters: {
             query?: never;
@@ -2006,6 +2247,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_assignment_api_v1_settings_assignment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentSettings"];
+                };
+            };
+        };
+    };
+    put_assignment_api_v1_settings_assignment_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_api_v1_audit_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                action?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogOut"][];
                 };
             };
             /** @description Validation Error */
@@ -2661,6 +2987,37 @@ export interface operations {
             };
         };
     };
+    exec_performance_api_v1_reports_executives_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecPerformance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_docs_api_v1_kb_get: {
         parameters: {
             query?: never;
@@ -2882,6 +3239,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KbDocumentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_api_v1_kb_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbAskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbAskOut"];
                 };
             };
             /** @description Validation Error */

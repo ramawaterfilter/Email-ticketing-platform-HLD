@@ -2,6 +2,7 @@ import { Badge, Card, Group, Loader, SimpleGrid, Stack, Table, Text, Title } fro
 import { useNavigate } from "react-router";
 
 import { useDashboard } from "../api";
+import SyncErrorTag from "../SyncErrorTag";
 
 const STATUS_COLOR: Record<string, string> = { active: "green", pending: "yellow", error: "red", disabled: "gray" };
 
@@ -98,11 +99,7 @@ export default function Board() {
                 </Table.Td>
                 <Table.Td>{m.last_sync_at ? new Date(m.last_sync_at).toLocaleString() : "never"}</Table.Td>
                 <Table.Td>
-                  {m.last_sync_error && (
-                    <Text c="red" size="xs">
-                      {m.last_sync_error}
-                    </Text>
-                  )}
+                  <SyncErrorTag kind={m.last_sync_error_kind} detail={m.last_sync_error} />
                 </Table.Td>
               </Table.Tr>
             ))}

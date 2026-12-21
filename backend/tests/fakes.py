@@ -8,7 +8,7 @@ from __future__ import annotations
 import base64
 import itertools
 
-from app.gmail.client import AuthRevoked, HistoryExpired
+from app.gmail.client import AuthRevoked, HistoryExpired, RateLimited
 
 
 def _b64(text: str) -> str:
@@ -76,6 +76,7 @@ class FakeGmail:
         # Flags tests can flip to simulate failure modes:
         self.expire_history = False
         self.auth_revoked = False
+        self.rate_limited = False
         self.fail_get_id: str | None = None
 
     def add(self, msg: dict) -> dict:
@@ -86,6 +87,8 @@ class FakeGmail:
     def _guard(self):
         if self.auth_revoked:
             raise AuthRevoked("token revoked")
+        if self.rate_limited:
+            raise RateLimited("Quota exceeded for quota metric 'Total Query Cost'")
 
     def history_list(self, start_history_id: str) -> list[str]:
         self._guard()

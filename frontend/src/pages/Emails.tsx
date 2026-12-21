@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, type MailboxDetail, type SupportAddress, useMailbox, useMailboxes, useStores } from "../api";
+import SyncErrorTag from "../SyncErrorTag";
 
 const STATUS_COLOR: Record<string, string> = {
   active: "green",
@@ -158,7 +159,7 @@ function MailboxCard({ id }: { id: number }) {
             Last check: recovered {m.last_reconcile.recovered_count}
           </Text>
         )}
-        {m.last_sync_error && <Text size="xs" c="red">Error: {m.last_sync_error}</Text>}
+        <SyncErrorTag kind={m.last_sync_error_kind} detail={m.last_sync_error} />
       </Group>
     </Stack>
   );

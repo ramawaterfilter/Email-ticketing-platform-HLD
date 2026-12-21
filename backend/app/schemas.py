@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from .gmail.client import SyncErrorKind, sync_error_kind
 
 Role = Literal["admin", "manager", "executive"]
 EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -100,12 +102,22 @@ class SupportAddressOut(Out):
     display_name: str
 
 
-class MailboxOut(Out):
+class _SyncErrorKind(Out):
+    """Adds last_sync_error_kind, the short category the UI shows as a tag."""
+
+    last_sync_error: str | None
+
+    @computed_field
+    @property
+    def last_sync_error_kind(self) -> SyncErrorKind | None:
+        return sync_error_kind(self.last_sync_error)
+
+
+class MailboxOut(_SyncErrorKind):
     id: int
     google_email: str
     status: str
     last_sync_at: datetime | None
-    last_sync_error: str | None
 
 
 class MailboxDetail(MailboxOut):
@@ -271,12 +283,11 @@ class Count(Out):
     open_count: int
 
 
-class MailboxHealth(Out):
+class MailboxHealth(_SyncErrorKind):
     id: int
     google_email: str
     status: str
     last_sync_at: datetime | None
-    last_sync_error: str | None
 
 
 class Dashboard(Out):
