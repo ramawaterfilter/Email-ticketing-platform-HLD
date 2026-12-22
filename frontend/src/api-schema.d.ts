@@ -42,6 +42,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sync Status
+         * @description How fresh the inbox is, for the header. Reports the worst account: a broken one first,
+         *     then a throttled or stale one. No addresses or error text, so every signed-in user may see it.
+         */
+        get: operations["sync_status_api_v1_sync_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -1527,6 +1548,21 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /**
+         * SyncStatus
+         * @description One line for the header: how fresh the inbox is across every connected account.
+         */
+        SyncStatus: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "importing" | "rate_limited" | "stale" | "error" | "none";
+            /** Last Sync At */
+            last_sync_at: string | null;
+            /** Accounts */
+            accounts: number;
+        };
         /** TicketDetail */
         TicketDetail: {
             /** Id */
@@ -1779,6 +1815,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    sync_status_api_v1_sync_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
                 };
             };
         };

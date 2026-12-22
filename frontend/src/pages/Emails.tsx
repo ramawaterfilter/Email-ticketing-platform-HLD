@@ -17,7 +17,7 @@ import { useState } from "react";
 
 import { api, type MailboxDetail, type SupportAddress, useMailbox, useMailboxes, useStores } from "../api";
 import SyncErrorTag from "../SyncErrorTag";
-import { formatDateTime } from "../time";
+import { formatDateTime, timeAgo } from "../time";
 
 const STATUS_COLOR: Record<string, string> = {
   active: "green",
@@ -25,15 +25,6 @@ const STATUS_COLOR: Record<string, string> = {
   error: "red",
   disabled: "gray",
 };
-
-function timeAgo(iso: string | null): string {
-  if (!iso) return "never";
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
-  const hrs = Math.round(mins / 60);
-  return hrs < 24 ? `${hrs} h ago` : `${Math.round(hrs / 24)} d ago`;
-}
 
 export default function Emails() {
   const mailboxes = useMailboxes();
