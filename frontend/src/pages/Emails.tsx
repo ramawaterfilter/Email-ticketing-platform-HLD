@@ -53,9 +53,9 @@ function MailboxCard({ id }: { id: number }) {
   const mailbox = useMailbox(id);
   const stores = useStores();
   const queryClient = useQueryClient();
-  // Kept exactly as typed (it may be empty mid-edit); `days` is the usable 1-90 value.
-  const [backfillDays, setBackfillDays] = useState<number | string>(15);
-  const days = Math.min(90, Math.max(1, Math.round(Number(backfillDays)) || 15));
+  // What the user typed (it may be empty mid-edit). null = not touched yet, so the box shows the
+  // number saved for this account instead of a made-up default.
+  const [typedDays, setTypedDays] = useState<number | string | null>(null);
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["mailbox", id] });
     queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
@@ -74,6 +74,13 @@ function MailboxCard({ id }: { id: number }) {
   const reconcile = useMutation({
     mutationFn: () => api(`/mailboxes/${id}/reconcile`, "POST"),
     onSuccess: refresh,
+  });
+  const saveDays = useMutation({
+    mutationFn: () => api(`/mailboxes/${id}`, "PATCH", { backfill_days: days }),
+    onSuccess: () => {
+      setTypedDays(null); // back to showing the saved value
+      refresh();
+    },
   });
   // Re-imports the last N days on a mailbox that is already syncing; the worker picks it up within a minute.
   const importOlder = useMutation({
@@ -99,6 +106,8 @@ function MailboxCard({ id }: { id: number }) {
   const storeOptions = (stores.data ?? []).map((s) => ({ value: String(s.id), label: s.name }));
   const defaultUnmapped = m.addresses.some((a) => a.is_default && a.store_id === null);
   const importing = m.status === "active" && m.backfilled_at === null;
+  const shownDays = typedDays ?? m.backfill_days;
+  const days = Math.min(90, Math.max(1, Math.round(Number(shownDays)) || m.backfill_days)); // usable 1-90 value
 
   return (
     <Stack gap="xs" p="md" style={{ border: "1px solid var(--mantine-color-gray-3)", borderRadius: 8 }}>
@@ -114,12 +123,24 @@ function MailboxCard({ id }: { id: number }) {
               w={150}
               min={1}
               max={90}
-              value={backfillDays}
-              onChange={setBackfillDays}
+              value={shownDays}
+              onChange={setTypedDays}
               allowDecimal={false}
               allowNegative={false}
               label="Import last N days"
             />
+          )}
+          {(m.status === "pending" || m.status === "active") && (
+            // Stores the number for this account without importing anything yet.
+            <Button
+              size="xs"
+              variant="default"
+              disabled={days === m.backfill_days}
+              loading={saveDays.isPending}
+              onClick={() => saveDays.mutate()}
+            >
+              {days === m.backfill_days ? "Saved" : "Save"}
+            </Button>
           )}
           {m.status === "pending" && (
             <Button
@@ -207,6 +228,7 @@ function MailboxCard({ id }: { id: number }) {
         </Stack>
       </Modal>
       {importOlder.isError && <Alert color="red" p="xs">{importOlder.error.message}</Alert>}
+      {saveDays.isError && <Alert color="red" p="xs">{saveDays.error.message}</Alert>}
       {importing && (
         <Alert color="blue" p="xs">
           Importing the last {m.backfill_days} days of mail. It starts within a minute and can take a few minutes; mail
