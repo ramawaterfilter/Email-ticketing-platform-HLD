@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -8,7 +8,7 @@ from app.gmail.ingest import ingest
 from app.gmail.mime import parse_message
 from app.gmail.sync import reconcile_mailbox, sync_mailbox
 from app.models import AppUser, Customer, Mailbox, Message, Store, SupportAddress, Ticket
-from app.worker import run_sync_once
+from app.worker import reconcile_day, run_sync_once
 
 from fakes import FakeGmail, build_message
 
@@ -311,3 +311,11 @@ def test_html_body_and_customer_name_are_captured(setup):
     msg = db.query(Message).one()
     assert msg.body_html == "<p>Hi</p>"
     assert db.query(Customer).one().name == "Priya"
+
+
+def test_nightly_reconcile_is_due_from_0200_ist():
+    utc = timezone.utc
+    assert reconcile_day(datetime(2026, 12, 20, 20, 29, tzinfo=utc)) is None  # 01:59 IST on the 21st
+    assert reconcile_day(datetime(2026, 12, 20, 20, 30, tzinfo=utc)) == date(2026, 12, 21)  # 02:00 IST
+    assert reconcile_day(datetime(2026, 12, 21, 18, 29, tzinfo=utc)) == date(2026, 12, 21)  # 23:59 IST
+    assert reconcile_day(datetime(2026, 12, 21, 18, 30, tzinfo=utc)) is None  # 00:00 IST on the 22nd

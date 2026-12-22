@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 
 import { useDashboard } from "../api";
 import SyncErrorTag from "../SyncErrorTag";
+import { formatDateTime } from "../time";
 
 const STATUS_COLOR: Record<string, string> = { active: "green", pending: "yellow", error: "red", disabled: "gray" };
 
@@ -97,7 +98,7 @@ export default function Board() {
                 <Table.Td>
                   <Badge color={STATUS_COLOR[m.status] ?? "gray"}>{m.status}</Badge>
                 </Table.Td>
-                <Table.Td>{m.last_sync_at ? new Date(m.last_sync_at).toLocaleString() : "never"}</Table.Td>
+                <Table.Td>{m.last_sync_at ? formatDateTime(m.last_sync_at) : "never"}</Table.Td>
                 <Table.Td>
                   <SyncErrorTag kind={m.last_sync_error_kind} detail={m.last_sync_error} />
                 </Table.Td>

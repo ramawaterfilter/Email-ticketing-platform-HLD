@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, time as dtime, timezone
+from datetime import date, datetime, time as dtime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -21,9 +22,18 @@ from .models import Mailbox
 log = logging.getLogger("worker")
 
 SYNC_EVERY_SECONDS = 60
-RECONCILE_AT = dtime(2, 0)  # 02:00 local to the server
+# The nightly safety net runs at 02:00 IST (= 20:30 UTC the day before). The container clock is
+# UTC, so the time is checked in IST explicitly instead of trusting "server local" time.
+RECONCILE_TZ = ZoneInfo("Asia/Kolkata")
+RECONCILE_AT = dtime(2, 0)  # 02:00 IST
 # A Postgres advisory-lock namespace, so a mailbox is never synced by two workers at once.
 LOCK_NAMESPACE = 4711
+
+
+def reconcile_day(now: datetime) -> date | None:
+    """The IST date whose 02:00 IST reconciliation is due at `now`; None before 02:00 IST."""
+    local = now.astimezone(RECONCILE_TZ)
+    return local.date() if local.time() >= RECONCILE_AT else None
 
 
 def _active_mailboxes(db: Session) -> list[Mailbox]:
@@ -121,7 +131,11 @@ def run_reconcile_once(factory=client_for) -> int:
 
 
 def main() -> None:  # pragma: no cover - the loop itself is not unit-tested
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s %(levelname)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S %Z",  # name the clock's timezone (UTC in the container)
+    )
     log.info("worker started")
     last_reconcile_date = None
     while True:
@@ -129,11 +143,11 @@ def main() -> None:  # pragma: no cover - the loop itself is not unit-tested
         run_sla_once()  # SLA warnings/breaches, unassigned alerts, auto-close, sync health
         run_suggestions_once()  # fill in pending LLM reply drafts
         run_kb_embeddings_once()  # embed any new/changed knowledge-base chunks
-        now = datetime.now(timezone.utc)
-        if now.time() >= RECONCILE_AT and last_reconcile_date != now.date():
-            log.info("nightly reconciliation")
+        day = reconcile_day(datetime.now(timezone.utc))
+        if day is not None and day != last_reconcile_date:
+            log.info("nightly reconciliation (02:00 IST run for %s)", day)
             run_reconcile_once()
-            last_reconcile_date = now.date()
+            last_reconcile_date = day
         time.sleep(SYNC_EVERY_SECONDS)
 
 

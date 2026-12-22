@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { TICKETS_PER_PAGE, type TicketListItem, useTickets } from "../api";
+import { formatDateTime } from "../time";
 
 const TABS = [
   { value: "mine", label: "Mine", query: "view=mine&queue=customer" },
@@ -176,7 +177,14 @@ function Row({ t }: { t: TicketListItem }) {
       </Table.Td>
       <Table.Td>{t.status.replace("_", " ")}</Table.Td>
       <Table.Td>{t.assignee_name ?? <Text c="dimmed">—</Text>}</Table.Td>
-      <Table.Td>{due.text && <Badge color={due.color} variant="light">{due.text}</Badge>}</Table.Td>
+      <Table.Td>
+        {due.text && (
+          // Hover shows the exact deadline with its timezone.
+          <Badge color={due.color} variant="light" title={t.reply_due_at ? `Reply due ${formatDateTime(t.reply_due_at)}` : undefined}>
+            {due.text}
+          </Badge>
+        )}
+      </Table.Td>
     </Table.Tr>
   );
 }

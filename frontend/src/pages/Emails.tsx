@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { api, type MailboxDetail, type SupportAddress, useMailbox, useMailboxes, useStores } from "../api";
 import SyncErrorTag from "../SyncErrorTag";
+import { formatDateTime } from "../time";
 
 const STATUS_COLOR: Record<string, string> = {
   active: "green",
@@ -175,7 +176,10 @@ function MailboxCard({ id }: { id: number }) {
       </Table>
 
       <Group gap="lg">
-        <Text size="xs" c="dimmed">Last sync: {timeAgo(m.last_sync_at)}</Text>
+        <Text size="xs" c="dimmed">
+          Last sync: {timeAgo(m.last_sync_at)}
+          {m.last_sync_at && ` (${formatDateTime(m.last_sync_at)})`}
+        </Text>
         {m.last_reconcile && (
           <Text size="xs" c={m.last_reconcile.recovered_count ? "red" : "dimmed"}>
             Last check: recovered {m.last_reconcile.recovered_count}
