@@ -1350,6 +1350,62 @@
             }
           },
           {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One or more of low,normal,high,urgent, comma-separated",
+              "title": "Priority"
+            },
+            "description": "One or more of low,normal,high,urgent, comma-separated"
+          },
+          {
+            "name": "received_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Received at or after this instant",
+              "title": "Received From"
+            },
+            "description": "Received at or after this instant"
+          },
+          {
+            "name": "received_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Received before this instant",
+              "title": "Received To"
+            },
+            "description": "Received before this instant"
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -4758,6 +4814,11 @@
             ],
             "title": "Last Customer Message At"
           },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -4841,6 +4902,7 @@
           "awaiting_reply_since",
           "reply_due_at",
           "last_customer_message_at",
+          "received_at",
           "updated_at",
           "mailbox_id",
           "support_address_id",
@@ -4996,6 +5058,11 @@
             ],
             "title": "Last Customer Message At"
           },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
@@ -5022,6 +5089,7 @@
           "awaiting_reply_since",
           "reply_due_at",
           "last_customer_message_at",
+          "received_at",
           "updated_at"
         ],
         "title": "TicketListItem"

@@ -1566,6 +1566,11 @@ export interface components {
             /** Last Customer Message At */
             last_customer_message_at: string | null;
             /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /**
              * Updated At
              * Format: date-time
              */
@@ -1635,6 +1640,11 @@ export interface components {
             reply_due_at: string | null;
             /** Last Customer Message At */
             last_customer_message_at: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
             /**
              * Updated At
              * Format: date-time
@@ -2764,6 +2774,12 @@ export interface operations {
                 store_id?: number | null;
                 assignee_id?: number | null;
                 sla?: string | null;
+                /** @description One or more of low,normal,high,urgent, comma-separated */
+                priority?: string | null;
+                /** @description Received at or after this instant */
+                received_from?: string | null;
+                /** @description Received before this instant */
+                received_to?: string | null;
                 q?: string | null;
                 cursor?: string | null;
                 limit?: number;

@@ -7,7 +7,7 @@ import binascii
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import or_, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from ..auth import current_user
@@ -33,6 +33,9 @@ from ..schemas import (
 router = APIRouter(tags=["tickets"])
 
 PAGE = 50
+PRIORITIES = {"low", "normal", "high", "urgent"}
+# The time shown and filtered as "Received": the latest customer mail, else ticket creation.
+RECEIVED_AT = func.coalesce(Ticket.last_customer_message_at, Ticket.created_at)
 
 
 def gmail_factory():
@@ -75,6 +78,7 @@ def _item(t: Ticket) -> TicketListItem:
         awaiting_reply_since=t.awaiting_reply_since,
         reply_due_at=t.reply_due_at,
         last_customer_message_at=t.last_customer_message_at,
+        received_at=t.last_customer_message_at or t.created_at,
         updated_at=t.updated_at,
     )
 
@@ -101,6 +105,9 @@ def list_tickets(
     store_id: int | None = None,
     assignee_id: int | None = None,
     sla: str | None = Query(None, pattern="^(due_soon|breached)$"),
+    priority: str | None = Query(None, description="One or more of low,normal,high,urgent, comma-separated"),
+    received_from: datetime | None = Query(None, description="Received at or after this instant"),
+    received_to: datetime | None = Query(None, description="Received before this instant"),
     q: str | None = None,
     cursor: str | None = None,
     limit: int = Query(PAGE, ge=1, le=100),
@@ -121,6 +128,15 @@ def list_tickets(
         query = query.where(Ticket.store_id == store_id)
     if assignee_id:
         query = query.where(Ticket.assignee_id == assignee_id)
+    if priority:
+        wanted = {p.strip() for p in priority.split(",") if p.strip()}
+        if not wanted <= PRIORITIES:
+            raise ApiError(400, "bad_priority", "priority must be low, normal, high or urgent")
+        query = query.where(Ticket.priority.in_(wanted))
+    if received_from:
+        query = query.where(RECEIVED_AT >= received_from)
+    if received_to:
+        query = query.where(RECEIVED_AT < received_to)
     if sla == "breached":
         query = query.where(or_(Ticket.reply_breached_at.is_not(None), Ticket.resolution_breached_at.is_not(None)))
     elif sla == "due_soon":

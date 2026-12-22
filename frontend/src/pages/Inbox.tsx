@@ -1,10 +1,24 @@
-import { ActionIcon, Badge, Group, Loader, SegmentedControl, Stack, Table, Tabs, Text, TextInput, Title } from "@mantine/core";
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  Group,
+  Loader,
+  SegmentedControl,
+  Select,
+  Stack,
+  Table,
+  Tabs,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { TICKETS_PER_PAGE, type TicketListItem, useTickets } from "../api";
-import { formatDateTime } from "../time";
+import { TICKETS_PER_PAGE, type TicketListItem, useMe, useTickets, useUsers } from "../api";
+import { formatDateTime, zoneLabel } from "../time";
 
 const TABS = [
   { value: "mine", label: "Mine", query: "view=mine&queue=customer" },
@@ -15,6 +29,21 @@ const TABS = [
 ];
 
 const PRIORITY_COLOR: Record<string, string> = { low: "gray", normal: "blue", high: "orange", urgent: "red" };
+
+// The priority tag comes from the AI reading each mail. "High intent" is the two top levels together.
+const PRIORITY_FILTERS = [
+  { value: "high_intent", label: "High intent (high + urgent)", api: "high,urgent" },
+  { value: "urgent", label: "Urgent", api: "urgent" },
+  { value: "high", label: "High", api: "high" },
+  { value: "normal", label: "Normal", api: "normal" },
+  { value: "low", label: "Low", api: "low" },
+];
+
+/** Local midnight of a YYYY-MM-DD day (plus `addDays`), as the ISO instant the API filters on. */
+function dayStart(day: string, addDays = 0): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d + addDays).toISOString();
+}
 
 function fmt(mins: number): string {
   const a = Math.abs(mins);
@@ -49,6 +78,28 @@ export default function Inbox() {
   let query = active.query;
   if (search.trim()) query += `&q=${encodeURIComponent(search.trim())}`;
   if (sla !== "all") query += `&sla=${sla}`;
+
+  // Priority, executive and received-date filters also live in the URL.
+  const priority = PRIORITY_FILTERS.find((p) => p.value === params.get("priority"));
+  const exec = params.get("exec") ?? "";
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(params.get("from") ?? "") ? params.get("from")! : "";
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(params.get("to") ?? "") ? params.get("to")! : "";
+  const me = useMe();
+  const isStaff = me.data?.role === "admin" || me.data?.role === "manager";
+  // "Mine" and "Unassigned" already fix the assignee, so the executive filter is for the other tabs.
+  const canPickExec = isStaff && !["mine", "unassigned"].includes(tab);
+  const users = useUsers(isStaff);
+  if (priority) query += `&priority=${priority.api}`;
+  if (canPickExec && /^\d+$/.test(exec)) query += `&assignee_id=${exec}`;
+  if (from) query += `&received_from=${encodeURIComponent(dayStart(from))}`;
+  if (to) query += `&received_to=${encodeURIComponent(dayStart(to, 1))}`; // the whole "to" day is included
+  const filtered = !!priority || (canPickExec && !!exec) || !!from || !!to;
+  const clearFilters = () =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      for (const key of ["priority", "exec", "from", "to"]) next.delete(key);
+      return next;
+    });
   // Paging is by cursor: `trail` holds the cursor of every page after the first that was opened,
   // so the last entry is the current page and Previous just drops it. A new tab, filter or
   // search is a different query, which starts again from page 1.
@@ -99,8 +150,57 @@ export default function Inbox() {
         )}
       </Group>
 
+      <Group gap="sm" align="flex-end">
+        <Select
+          size="xs"
+          w={220}
+          label="Priority"
+          placeholder="All priorities"
+          clearable
+          data={PRIORITY_FILTERS.map(({ value, label }) => ({ value, label }))}
+          value={priority?.value ?? null}
+          onChange={(v) => setParam("priority", v ?? "", "")}
+        />
+        {canPickExec && (
+          <Select
+            size="xs"
+            w={220}
+            label="Executive"
+            placeholder="Anyone"
+            clearable
+            searchable
+            data={(users.data ?? []).map((u) => ({ value: String(u.id), label: u.name || u.email }))}
+            value={exec || null}
+            onChange={(v) => setParam("exec", v ?? "", "")}
+          />
+        )}
+        <TextInput
+          size="xs"
+          type="date"
+          label={`Received from (${zoneLabel()})`}
+          value={from}
+          max={to || undefined}
+          onChange={(e) => setParam("from", e.currentTarget.value, "")}
+        />
+        <TextInput
+          size="xs"
+          type="date"
+          label="Received to"
+          value={to}
+          min={from || undefined}
+          onChange={(e) => setParam("to", e.currentTarget.value, "")}
+        />
+        {filtered && (
+          <Button size="xs" variant="subtle" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
+      </Group>
+
       {tickets.isPending && <Loader />}
-      {tickets.isSuccess && items.length === 0 && <Text c="dimmed">No tickets here.</Text>}
+      {tickets.isSuccess && items.length === 0 && (
+        <Text c="dimmed">{filtered ? "No tickets match these filters." : "No tickets here."}</Text>
+      )}
       {items.length > 0 && (
         <Table highlightOnHover>
           <Table.Thead>
@@ -108,6 +208,7 @@ export default function Inbox() {
               <Table.Th>#</Table.Th>
               <Table.Th>Subject</Table.Th>
               <Table.Th>Customer</Table.Th>
+              <Table.Th>Received</Table.Th>
               <Table.Th>Store</Table.Th>
               <Table.Th>Status</Table.Th>
               <Table.Th>Assignee</Table.Th>
@@ -172,6 +273,9 @@ function Row({ t }: { t: TicketListItem }) {
         </Group>
       </Table.Td>
       <Table.Td>{t.customer_name || t.customer_email}</Table.Td>
+      <Table.Td style={{ whiteSpace: "nowrap" }}>
+        <Text size="sm">{formatDateTime(t.received_at)}</Text>
+      </Table.Td>
       <Table.Td>
         <Badge variant="light">{t.store_name}</Badge>
       </Table.Td>

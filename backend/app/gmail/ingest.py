@@ -213,7 +213,11 @@ def _apply_bounce(db, ticket: Ticket) -> None:
 def _apply_inbound_customer(db, ticket: Ticket, parsed: Parsed, new_ticket: bool, prior_status: str | None) -> None:
     from ..tickets import sla
 
-    ticket.last_customer_message_at = _now()
+    # When the customer's mail actually arrived (Gmail's internalDate), not when we imported it:
+    # an import of older mail would otherwise stamp every ticket with the import time.
+    received = parsed.internal_date or _now()
+    if ticket.last_customer_message_at is None or received > ticket.last_customer_message_at:
+        ticket.last_customer_message_at = received
 
     if ticket.status in ("waiting_customer", "resolved", "closed"):
         _event(db, ticket, "reopened", from_status=ticket.status)
