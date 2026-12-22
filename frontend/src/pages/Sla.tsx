@@ -54,34 +54,36 @@ function Policies() {
           SLA tracking is off — tickets get no reply/resolution timers and no breach alerts fire. Turn it back on to resume.
         </Alert>
       )}
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Scope</Table.Th>
-            <Table.Th>First reply</Table.Th>
-            <Table.Th>Follow-up reply</Table.Th>
-            <Table.Th>Resolution</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {rows.map((r) => (
-            <PolicyRow
-              key={String(r.store_id)}
-              name={r.name}
-              policy={byStore.get(r.store_id) ?? {
-                store_id: r.store_id,
-                first_response_min: 240,
-                next_response_min: 480,
-                resolution_min: 2880,
-              }}
-              saving={save.isPending}
-              disabled={!on}
-              onSave={save.mutate}
-            />
-          ))}
-        </Table.Tbody>
-      </Table>
+      <Table.ScrollContainer minWidth={560}>
+        <Table>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Scope</Table.Th>
+              <Table.Th>First reply</Table.Th>
+              <Table.Th>Follow-up reply</Table.Th>
+              <Table.Th>Resolution</Table.Th>
+              <Table.Th />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.map((r) => (
+              <PolicyRow
+                key={String(r.store_id)}
+                name={r.name}
+                policy={byStore.get(r.store_id) ?? {
+                  store_id: r.store_id,
+                  first_response_min: 240,
+                  next_response_min: 480,
+                  resolution_min: 2880,
+                }}
+                saving={save.isPending}
+                disabled={!on}
+                onSave={save.mutate}
+              />
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
     </Card>
   );
 }

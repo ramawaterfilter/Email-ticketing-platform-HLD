@@ -210,34 +210,36 @@ function MailboxCard({ id }: { id: number }) {
         </Alert>
       )}
 
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Address</Table.Th>
-            <Table.Th>Store</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {m.addresses.map((a) => (
-            <Table.Tr key={a.id}>
-              <Table.Td>
-                {a.address} {a.is_default && <Badge size="xs" variant="light">default</Badge>}
-              </Table.Td>
-              <Table.Td>
-                <Select
-                  placeholder="Choose a store"
-                  data={storeOptions}
-                  value={a.store_id ? String(a.store_id) : null}
-                  onChange={(v) => setStore.mutate({ addressId: a.id, storeId: v ? Number(v) : null })}
-                  w={240}
-                />
-              </Table.Td>
-              <Table.Td>{a.store_id === null && <Text c="red" size="sm">Unassigned</Text>}</Table.Td>
+      <Table.ScrollContainer minWidth={480}>
+        <Table>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Address</Table.Th>
+              <Table.Th>Store</Table.Th>
+              <Table.Th />
             </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {m.addresses.map((a) => (
+              <Table.Tr key={a.id}>
+                <Table.Td>
+                  {a.address} {a.is_default && <Badge size="xs" variant="light">default</Badge>}
+                </Table.Td>
+                <Table.Td>
+                  <Select
+                    placeholder="Choose a store"
+                    data={storeOptions}
+                    value={a.store_id ? String(a.store_id) : null}
+                    onChange={(v) => setStore.mutate({ addressId: a.id, storeId: v ? Number(v) : null })}
+                    w={240}
+                  />
+                </Table.Td>
+                <Table.Td>{a.store_id === null && <Text c="red" size="sm">Unassigned</Text>}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
 
       <Group gap="lg">
         <Text size="xs" c="dimmed">

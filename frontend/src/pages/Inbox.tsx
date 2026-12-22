@@ -122,7 +122,7 @@ export default function Inbox() {
           placeholder="Search subject, email or #number"
           value={search}
           onChange={(e) => setSearch(e.currentTarget.value)}
-          w={320}
+          w={{ base: "100%", sm: 320 }}
         />
       </Group>
 
@@ -153,7 +153,7 @@ export default function Inbox() {
       <Group gap="sm" align="flex-end">
         <Select
           size="xs"
-          w={220}
+          w={{ base: "calc(50% - 6px)", sm: 220 }}
           label="Priority"
           placeholder="All priorities"
           clearable
@@ -164,7 +164,7 @@ export default function Inbox() {
         {canPickExec && (
           <Select
             size="xs"
-            w={220}
+            w={{ base: "calc(50% - 6px)", sm: 220 }}
             label="Executive"
             placeholder="Anyone"
             clearable
@@ -177,6 +177,7 @@ export default function Inbox() {
         <TextInput
           size="xs"
           type="date"
+          w={{ base: "calc(50% - 6px)", sm: "auto" }}
           label={`Received from (${zoneLabel()})`}
           value={from}
           max={to || undefined}
@@ -185,6 +186,7 @@ export default function Inbox() {
         <TextInput
           size="xs"
           type="date"
+          w={{ base: "calc(50% - 6px)", sm: "auto" }}
           label="Received to"
           value={to}
           min={from || undefined}
@@ -202,25 +204,27 @@ export default function Inbox() {
         <Text c="dimmed">{filtered ? "No tickets match these filters." : "No tickets here."}</Text>
       )}
       {items.length > 0 && (
-        <Table highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>#</Table.Th>
-              <Table.Th>Subject</Table.Th>
-              <Table.Th>Customer</Table.Th>
-              <Table.Th>Received</Table.Th>
-              <Table.Th>Store</Table.Th>
-              <Table.Th>Status</Table.Th>
-              <Table.Th>Assignee</Table.Th>
-              <Table.Th>SLA</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {items.map((t) => (
-              <Row key={t.id} t={t} />
-            ))}
-          </Table.Tbody>
-        </Table>
+        <Table.ScrollContainer minWidth={900}>
+          <Table highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>#</Table.Th>
+                <Table.Th>Subject</Table.Th>
+                <Table.Th>Customer</Table.Th>
+                <Table.Th>Received</Table.Th>
+                <Table.Th>Store</Table.Th>
+                <Table.Th>Status</Table.Th>
+                <Table.Th>Assignee</Table.Th>
+                <Table.Th>SLA</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {items.map((t) => (
+                <Row key={t.id} t={t} />
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       )}
       {(items.length > 0 || trail.length > 0) && (
         <Group justify="center" gap="sm">

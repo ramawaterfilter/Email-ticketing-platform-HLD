@@ -7,7 +7,11 @@ import { formatDateTime, timeAgo } from "./time";
 
 type Status = components["schemas"]["SyncStatus"];
 
-const STATES: Record<Status["state"], { color: string; label: (ago: string) => string; hint: string }> = {
+// `short` is what fits in a phone header next to the other buttons.
+const STATES: Record<
+  Status["state"],
+  { color: string; label: (ago: string) => string; short?: string; hint: string }
+> = {
   ok: { color: "green", label: (ago) => `Synced ${ago}`, hint: "New mail is checked every minute." },
   importing: {
     color: "blue",
@@ -27,9 +31,10 @@ const STATES: Record<Status["state"], { color: string; label: (ago: string) => s
   error: {
     color: "red",
     label: () => "Sync problem",
+    short: "Problem",
     hint: "An email account has stopped syncing. An admin needs to reconnect it under Email accounts.",
   },
-  none: { color: "gray", label: () => "No email account", hint: "No email account is connected and switched on." },
+  none: { color: "gray", label: () => "No email account", short: "No account", hint: "No email account is connected and switched on." },
 };
 
 /** Header indicator: when mail was last pulled in, and whether anything is wrong. */
@@ -45,7 +50,8 @@ export default function SyncStatus() {
   return (
     <Tooltip
       multiline
-      w={300}
+      w="min(300px, calc(100vw - 24px))"
+      events={{ hover: true, focus: true, touch: true }}
       label={
         <>
           <Text size="sm" fw={600}>
@@ -58,7 +64,12 @@ export default function SyncStatus() {
       }
     >
       <Badge color={s.color} variant="dot" size="lg" tt="none" style={{ cursor: "help" }}>
-        {s.label(timeAgo(at))}
+        <Text span inherit visibleFrom="sm">
+          {s.label(timeAgo(at))}
+        </Text>
+        <Text span inherit hiddenFrom="sm">
+          {s.short ?? timeAgo(at)}
+        </Text>
       </Badge>
     </Tooltip>
   );

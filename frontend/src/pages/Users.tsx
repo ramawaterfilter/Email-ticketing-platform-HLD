@@ -64,40 +64,42 @@ export default function Users() {
       </Group>
       {users.isError && <Alert color="red">Could not load people.</Alert>}
 
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Email</Table.Th>
-            <Table.Th>Name</Table.Th>
-            <Table.Th>Role</Table.Th>
-            <Table.Th>Stores</Table.Th>
-            <Table.Th>Ticket limit</Table.Th>
-            <Table.Th>Status</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {users.data?.map((u) => (
-            <Table.Tr key={u.id}>
-              <Table.Td>{u.email}</Table.Td>
-              <Table.Td>{u.name || "—"}</Table.Td>
-              <Table.Td tt="capitalize">{u.role}</Table.Td>
-              <Table.Td>
-                {u.store_ids.length ? u.store_ids.map((id) => storeName.get(id) ?? id).join(", ") : "All stores"}
-              </Table.Td>
-              <Table.Td>{u.max_open_tickets}</Table.Td>
-              <Table.Td>
-                <Badge color={u.is_active ? "green" : "gray"}>{u.is_active ? "Active" : "Inactive"}</Badge>
-              </Table.Td>
-              <Table.Td ta="right">
-                <Button variant="subtle" size="xs" onClick={() => open(u)}>
-                  Edit
-                </Button>
-              </Table.Td>
+      <Table.ScrollContainer minWidth={760}>
+        <Table>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Email</Table.Th>
+              <Table.Th>Name</Table.Th>
+              <Table.Th>Role</Table.Th>
+              <Table.Th>Stores</Table.Th>
+              <Table.Th>Ticket limit</Table.Th>
+              <Table.Th>Status</Table.Th>
+              <Table.Th />
             </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {users.data?.map((u) => (
+              <Table.Tr key={u.id}>
+                <Table.Td>{u.email}</Table.Td>
+                <Table.Td>{u.name || "—"}</Table.Td>
+                <Table.Td tt="capitalize">{u.role}</Table.Td>
+                <Table.Td>
+                  {u.store_ids.length ? u.store_ids.map((id) => storeName.get(id) ?? id).join(", ") : "All stores"}
+                </Table.Td>
+                <Table.Td>{u.max_open_tickets}</Table.Td>
+                <Table.Td>
+                  <Badge color={u.is_active ? "green" : "gray"}>{u.is_active ? "Active" : "Inactive"}</Badge>
+                </Table.Td>
+                <Table.Td ta="right">
+                  <Button variant="subtle" size="xs" onClick={() => open(u)}>
+                    Edit
+                  </Button>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
 
       <Modal opened={draft !== null} onClose={() => setDraft(null)} title={draft?.id ? "Edit person" : "Add person"}>
         {draft && (

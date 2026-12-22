@@ -29,7 +29,8 @@ export default function SyncErrorTag({ kind, detail }: { kind: Mailbox["last_syn
   return (
     <Tooltip
       multiline
-      w={420}
+      w="min(420px, calc(100vw - 24px))"
+      events={{ hover: true, focus: true, touch: true }}
       label={
         <>
           <Text size="sm" fw={600}>
