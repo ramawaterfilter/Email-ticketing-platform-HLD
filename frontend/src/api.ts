@@ -52,7 +52,12 @@ export const useUsers = (enabled = true) =>
 export const useMailboxes = () =>
   useQuery({ queryKey: ["mailboxes"], queryFn: () => api<Mailbox[]>("/mailboxes") });
 export const useMailbox = (id: number) =>
-  useQuery({ queryKey: ["mailbox", id], queryFn: () => api<MailboxDetail>(`/mailboxes/${id}`) });
+  useQuery({
+    queryKey: ["mailbox", id],
+    queryFn: () => api<MailboxDetail>(`/mailboxes/${id}`),
+    // While an import is queued or running (backfilled_at is null), poll so the page shows it finish.
+    refetchInterval: (q) => (q.state.data?.status === "active" && q.state.data.backfilled_at === null ? 5000 : false),
+  });
 
 // The API returns 50 tickets a page plus next_cursor; each further page is fetched on demand.
 export const useTickets = (query: string) =>

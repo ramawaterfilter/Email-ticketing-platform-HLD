@@ -104,7 +104,7 @@ def backfill_mailbox(db: Session, mailbox: Mailbox, client: GmailClient) -> Sync
 
     These are exactly the emails that may already have been missed before the desk existed.
     """
-    days = mailbox.backfill_days or 7
+    days = mailbox.backfill_days or 15
     run = SyncRun(mailbox_id=mailbox.id, kind="full")
     db.add(run)
     db.commit()

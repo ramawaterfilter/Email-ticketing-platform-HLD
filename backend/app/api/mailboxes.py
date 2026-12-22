@@ -15,7 +15,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..gmail.client import DESK_LABEL, SCOPES, client_for
 from ..models import Mailbox, Store, SupportAddress, SyncRun
-from ..schemas import MailboxDetail, MailboxOut, MailboxPatch, SupportAddressOut, SupportAddressPatch
+from ..schemas import MailboxDetail, MailboxImport, MailboxOut, MailboxPatch, SupportAddressOut, SupportAddressPatch
 
 router = APIRouter(tags=["mailboxes"], dependencies=[Depends(require_role("admin"))])
 
@@ -109,6 +109,24 @@ def reconcile_now(mailbox_id: int, db: Session = Depends(get_db)):
         raise ApiError(404, "not_found", "Mailbox not found")
     # ponytail: runs inline; for a huge mailbox move this to the worker.
     reconcile_mailbox(db, mailbox, client_for(mailbox))
+    return mailbox
+
+
+@router.post("/mailboxes/{mailbox_id}/import", response_model=MailboxOut)
+def import_older_mail(mailbox_id: int, body: MailboxImport, db: Session = Depends(get_db)):
+    """Queue a re-import of the last N days for a mailbox that is already syncing.
+
+    Clearing backfilled_at makes the worker run the backfill on its next tick (within a minute).
+    Mail that is already stored is skipped, so this never creates duplicates.
+    """
+    mailbox = db.get(Mailbox, mailbox_id)
+    if mailbox is None:
+        raise ApiError(404, "not_found", "Mailbox not found")
+    if mailbox.status != "active":
+        raise ApiError(409, "not_active", "Turn on syncing before importing older mail")
+    mailbox.backfill_days = body.days
+    mailbox.backfilled_at = None
+    db.commit()
     return mailbox
 
 

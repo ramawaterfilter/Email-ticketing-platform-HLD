@@ -89,3 +89,42 @@ def test_activating_sets_backfill_days(login, db):
     db.expire_all()
     fresh = db.get(Mailbox, mailbox.id)
     assert fresh.status == "active" and fresh.backfill_days == 14 and fresh.backfilled_at is None
+
+
+def test_import_older_mail_requeues_the_backfill_without_duplicates(login, db):
+    store, mailbox = seed(db)
+    gmail = FakeGmail()
+    gmail.add(build_message("recent"))
+    run_sync_once(factory=lambda m: gmail)  # first backfill + sync
+    db.expire_all()
+    assert db.get(Mailbox, mailbox.id).backfilled_at is not None
+
+    gmail.add(build_message("older", thread_id="older"))  # mail the first import did not cover
+    db.query(Mailbox).update({Mailbox.last_history_id: "999"})  # so the plain sync would not see it
+    db.commit()
+
+    admin = login("boss@example.com")
+    r = admin.post(f"/api/v1/mailboxes/{mailbox.id}/import", json={"days": 60})
+    assert r.status_code == 200 and r.json()["backfill_days"] == 60 and r.json()["backfilled_at"] is None
+    assert admin.post(f"/api/v1/mailboxes/{mailbox.id}/import", json={"days": 91}).status_code == 422
+
+    run_sync_once(factory=lambda m: gmail)  # the worker's next tick runs the queued import
+    db.expire_all()
+    assert db.get(Mailbox, mailbox.id).backfilled_at is not None
+    assert db.query(Message).count() == 2  # "older" came in, "recent" was not duplicated
+
+
+def test_import_older_mail_needs_an_active_mailbox(login, db):
+    store, mailbox = seed(db)
+    mailbox.status = "pending"
+    db.commit()
+    r = login("boss@example.com").post(f"/api/v1/mailboxes/{mailbox.id}/import", json={"days": 30})
+    assert r.status_code == 409
+
+
+def test_new_mailboxes_default_to_a_15_day_import(db):
+    mailbox = Mailbox(google_email="fresh@store.com")
+    db.add(mailbox)
+    db.commit()
+    assert mailbox.backfill_days == 15
+

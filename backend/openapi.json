@@ -1054,6 +1054,59 @@
         }
       }
     },
+    "/api/v1/mailboxes/{mailbox_id}/import": {
+      "post": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Import Older Mail",
+        "description": "Queue a re-import of the last N days for a mailbox that is already syncing.\n\nClearing backfilled_at makes the worker run the backfill on its next tick (within a minute).\nMail that is already stored is skipped, so this never creates duplicates.",
+        "operationId": "import_older_mail_api_v1_mailboxes__mailbox_id__import_post",
+        "parameters": [
+          {
+            "name": "mailbox_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mailbox Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailboxImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/support-addresses": {
       "get": {
         "tags": [
@@ -3376,6 +3429,22 @@
             ],
             "title": "Last Sync At"
           },
+          "backfill_days": {
+            "type": "integer",
+            "title": "Backfill Days"
+          },
+          "backfilled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backfilled At"
+          },
           "addresses": {
             "items": {
               "$ref": "#/components/schemas/SupportAddressOut"
@@ -3428,6 +3497,8 @@
           "google_email",
           "status",
           "last_sync_at",
+          "backfill_days",
+          "backfilled_at",
           "addresses",
           "last_sync_run",
           "last_reconcile",
@@ -3501,6 +3572,22 @@
         ],
         "title": "MailboxHealth"
       },
+      "MailboxImport": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "days"
+        ],
+        "title": "MailboxImport"
+      },
       "MailboxOut": {
         "properties": {
           "last_sync_error": {
@@ -3538,6 +3625,22 @@
             ],
             "title": "Last Sync At"
           },
+          "backfill_days": {
+            "type": "integer",
+            "title": "Backfill Days"
+          },
+          "backfilled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backfilled At"
+          },
           "last_sync_error_kind": {
             "anyOf": [
               {
@@ -3563,6 +3666,8 @@
           "google_email",
           "status",
           "last_sync_at",
+          "backfill_days",
+          "backfilled_at",
           "last_sync_error_kind"
         ],
         "title": "MailboxOut"
