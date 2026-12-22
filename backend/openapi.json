@@ -961,6 +961,57 @@
           }
         }
       },
+      "delete": {
+        "tags": [
+          "mailboxes"
+        ],
+        "summary": "Delete Mailbox",
+        "description": "Remove an email account together with every ticket that came through it. Cannot be undone.\n\nMessages, attachments, events and drafts go with their tickets (database cascades), then\ncustomers left with no ticket at all. The mail itself stays in Gmail.",
+        "operationId": "delete_mailbox_api_v1_mailboxes__mailbox_id__delete",
+        "parameters": [
+          {
+            "name": "mailbox_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mailbox Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailboxDelete"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxDeleted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "mailboxes"
@@ -3392,6 +3443,33 @@
         ],
         "title": "LlmSettingsOut"
       },
+      "MailboxDelete": {
+        "properties": {
+          "confirm_email": {
+            "type": "string",
+            "title": "Confirm Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm_email"
+        ],
+        "title": "MailboxDelete"
+      },
+      "MailboxDeleted": {
+        "properties": {
+          "tickets_deleted": {
+            "type": "integer",
+            "title": "Tickets Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tickets_deleted"
+        ],
+        "title": "MailboxDeleted"
+      },
       "MailboxDetail": {
         "properties": {
           "last_sync_error": {
@@ -3444,6 +3522,10 @@
               }
             ],
             "title": "Backfilled At"
+          },
+          "ticket_count": {
+            "type": "integer",
+            "title": "Ticket Count"
           },
           "addresses": {
             "items": {
@@ -3499,6 +3581,7 @@
           "last_sync_at",
           "backfill_days",
           "backfilled_at",
+          "ticket_count",
           "addresses",
           "last_sync_run",
           "last_reconcile",
