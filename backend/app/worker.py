@@ -52,10 +52,11 @@ def _with_lock(db: Session, mailbox_id: int, fn):
 
 
 def _sync_or_backfill(db, mailbox, client) -> None:
-    # A freshly activated mailbox imports its recent history once, then syncs normally.
-    if mailbox.backfilled_at is None:
-        backfill_mailbox(db, mailbox, client)
+    # Fresh mail first, every tick. An import of older mail (first activation, or "Import older
+    # mail") is worked off in small batches afterwards, so it can never hold today's mail back.
     sync_mailbox(db, mailbox, client)
+    if mailbox.backfilled_at is None and mailbox.status == "active":
+        backfill_mailbox(db, mailbox, client)
 
 
 def run_sync_once(factory=client_for) -> None:

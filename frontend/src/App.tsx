@@ -51,6 +51,7 @@ import Kb from "./pages/Kb";
 import Team from "./pages/Team";
 import AuditLog from "./pages/AuditLog";
 import PolicyChat from "./PolicyChat";
+import SyncStatus from "./SyncStatus";
 import { Agentation } from "agentation";
 import Login from "./pages/Login";
 import Reports from "./pages/Reports";
@@ -214,6 +215,7 @@ function Shell({ user }: { user: User }) {
             <Brand />
           </Group>
           <Group gap="sm">
+            <SyncStatus />
             <Button
               component="a"
               href={FEEDBACK_URL}

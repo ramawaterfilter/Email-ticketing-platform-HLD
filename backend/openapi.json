@@ -44,6 +44,28 @@
         }
       }
     },
+    "/api/v1/sync-status": {
+      "get": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "Sync Status",
+        "description": "How fresh the inbox is, for the header. Reports the worst account: a broken one first,\nthen a throttled or stale one. No addresses or error text, so every signed-in user may see it.",
+        "operationId": "sync_status_api_v1_sync_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -4698,6 +4720,46 @@
           "error"
         ],
         "title": "SyncRunOut"
+      },
+      "SyncStatus": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "importing",
+              "rate_limited",
+              "stale",
+              "error",
+              "none"
+            ],
+            "title": "State"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "accounts": {
+            "type": "integer",
+            "title": "Accounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "last_sync_at",
+          "accounts"
+        ],
+        "title": "SyncStatus",
+        "description": "One line for the header: how fresh the inbox is across every connected account."
       },
       "TicketDetail": {
         "properties": {

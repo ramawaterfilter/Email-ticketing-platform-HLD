@@ -99,23 +99,35 @@ def _full_sync(db: Session, mailbox: Mailbox, client: GmailClient, run: SyncRun)
     return run
 
 
-def backfill_mailbox(db: Session, mailbox: Mailbox, client: GmailClient) -> SyncRun:
-    """One-time import of recent mail when a mailbox is first activated (LLD 4.1).
+# Messages imported per worker tick. Small enough that a tick stays short (the worker syncs fresh
+# mail once a minute) and well under Gmail's per-minute quota; a big import just takes more ticks.
+BACKFILL_PER_TICK = 100
 
-    These are exactly the emails that may already have been missed before the desk existed.
+
+def backfill_mailbox(db: Session, mailbox: Mailbox, client: GmailClient, limit: int = BACKFILL_PER_TICK) -> SyncRun:
+    """Import the last backfill_days of mail: on first activation (LLD 4.1) or on request.
+
+    Imports at most `limit` new messages per call. backfilled_at is only set once nothing is
+    left, so the worker calls this again on later ticks until the import is complete.
     """
     days = mailbox.backfill_days or 15
     run = SyncRun(mailbox_id=mailbox.id, kind="full")
     db.add(run)
     db.commit()
+    fetched, more = 0, False
     try:
         for mid in _distinct(client, [f"newer_than:{days}d", f"in:spam newer_than:{days}d"]):
             run.messages_seen += 1
             if _already(db, mailbox, mid):
                 continue
+            if fetched >= limit:
+                more = True  # stop here; the next tick carries on
+                break
+            fetched += 1
             if _ingest_id(db, mailbox, client, mid):
                 run.messages_ingested += 1
-        mailbox.backfilled_at = _now()
+        if not more:
+            mailbox.backfilled_at = _now()
         _finish(db, run, "ok")
     except AuthRevoked as exc:
         mailbox.status = "error"

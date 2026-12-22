@@ -170,3 +170,60 @@ def test_only_an_admin_can_remove_an_account(login, db, add_user):
     )
     assert r.status_code == 403 and db.get(Mailbox, mailbox.id) is not None
 
+
+def test_import_runs_in_batches_and_fresh_mail_is_synced_first(db):
+    store, mailbox = seed(db)
+    gmail = FakeGmail()
+    for i in range(5):
+        gmail.add(build_message(f"old{i}", thread_id=f"old{i}"))
+    mailbox.last_history_id = "5"  # connected just now: the plain sync only sees mail after this
+    db.commit()
+
+    backfill_mailbox(db, mailbox, gmail, limit=2)
+    db.refresh(mailbox)
+    assert db.query(Message).count() == 2 and mailbox.backfilled_at is None  # more to do
+
+    # A new mail arrives while the import is still going: the very next tick must bring it in.
+    gmail.add(build_message("fresh", thread_id="fresh", subject="Fresh"))
+    import app.gmail.sync as sync_module
+
+    old_limit = sync_module.backfill_mailbox.__defaults__
+    sync_module.backfill_mailbox.__defaults__ = (1,)
+    try:
+        run_sync_once(factory=lambda m: gmail)
+    finally:
+        sync_module.backfill_mailbox.__defaults__ = old_limit
+    db.expire_all()
+    assert db.query(Ticket).filter_by(subject="Fresh").count() == 1
+    assert db.get(Mailbox, mailbox.id).backfilled_at is None  # the import is still not finished
+
+    for _ in range(5):
+        run_sync_once(factory=lambda m: gmail)
+    db.expire_all()
+    assert db.get(Mailbox, mailbox.id).backfilled_at is not None
+    assert db.query(Message).count() == 6  # 5 old + 1 fresh, nothing twice
+
+
+def test_sync_status_reports_the_worst_account(login, db):
+    from datetime import datetime, timedelta, timezone
+
+    client = login("boss@example.com")
+    assert client.get("/api/v1/sync-status").json()["state"] == "none"
+
+    store, mailbox = seed(db)
+    now = datetime.now(timezone.utc)
+    mailbox.last_sync_at, mailbox.backfilled_at = now, now
+    db.commit()
+    body = client.get("/api/v1/sync-status").json()
+    assert body["state"] == "ok" and body["accounts"] == 1 and body["last_sync_at"]
+
+    def state(**fields):
+        db.query(Mailbox).update(fields)
+        db.commit()
+        return client.get("/api/v1/sync-status").json()["state"]
+
+    assert state(backfilled_at=None) == "importing"
+    assert state(last_sync_at=now - timedelta(minutes=30)) == "stale"
+    assert state(last_sync_error="rate limited: Quota exceeded") == "rate_limited"
+    assert state(status="error") == "error"
+

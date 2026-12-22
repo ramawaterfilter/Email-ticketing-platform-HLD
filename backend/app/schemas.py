@@ -134,6 +134,14 @@ class SupportAddressPatch(In):
     display_name: str | None = Field(None, max_length=200)
 
 
+class SyncStatus(Out):
+    """One line for the header: how fresh the inbox is across every connected account."""
+
+    state: Literal["ok", "importing", "rate_limited", "stale", "error", "none"]
+    last_sync_at: datetime | None  # the least recently synced active account
+    accounts: int  # accounts that are meant to be syncing
+
+
 class MailboxPatch(In):
     status: Literal["active", "disabled"] | None = None
     backfill_days: int | None = Field(None, ge=1, le=90)

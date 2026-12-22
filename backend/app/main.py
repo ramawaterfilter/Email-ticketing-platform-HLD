@@ -13,7 +13,8 @@ from .config import settings
 from .db import get_db
 from .errors import ApiError
 from .models import AppUser, Mailbox
-from .schemas import MePatch, UserOut
+from .gmail.client import sync_error_kind
+from .schemas import MePatch, SyncStatus, UserOut
 
 DEV = settings.environment == "dev"
 
@@ -82,6 +83,29 @@ def health_sync(db: Session = Depends(get_db)):
     if stale:
         return JSONResponse({"ok": False, "stale_mailboxes": stale}, status_code=503)
     return {"ok": True}
+
+
+@api.get("/sync-status", response_model=SyncStatus, tags=["monitoring"])
+def sync_status(db: Session = Depends(get_db), _: AppUser = Depends(auth.current_user)):
+    """How fresh the inbox is, for the header. Reports the worst account: a broken one first,
+    then a throttled or stale one. No addresses or error text, so every signed-in user may see it."""
+    boxes = db.scalars(select(Mailbox).where(Mailbox.status.in_(("active", "error")))).all()
+    active = [m for m in boxes if m.status == "active"]
+    synced = [m.last_sync_at for m in active if m.last_sync_at]
+    cutoff = datetime.now(timezone.utc) - STALE_SYNC
+    if not boxes:
+        state = "none"
+    elif any(m.status == "error" for m in boxes):
+        state = "error"
+    elif any(sync_error_kind(m.last_sync_error) == "rate_limited" for m in active):
+        state = "rate_limited"
+    elif any(m.last_sync_at is None or m.last_sync_at < cutoff for m in active):
+        state = "stale"
+    elif any(m.backfilled_at is None for m in active):
+        state = "importing"
+    else:
+        state = "ok"
+    return SyncStatus(state=state, last_sync_at=min(synced) if synced else None, accounts=len(boxes))
 
 
 @api.get("/me", response_model=UserOut, tags=["session"])
