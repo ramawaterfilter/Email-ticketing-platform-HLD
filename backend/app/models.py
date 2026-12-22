@@ -104,7 +104,7 @@ class Mailbox(Base):
     last_sync_error: Mapped[str | None] = mapped_column(Text)
     desk_label_id: Mapped[str | None] = mapped_column(Text)  # Gmail id of the Desk/Ticketed label
     health_alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last stale-sync alert
-    backfill_days: Mapped[int] = mapped_column(Integer, default=7, server_default="7")  # window imported on activation
+    backfill_days: Mapped[int] = mapped_column(Integer, default=15, server_default="15")  # window imported on activation
     backfilled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # set once backfill is done
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

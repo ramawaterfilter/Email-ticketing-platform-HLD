@@ -49,7 +49,7 @@ function MailboxCard({ id }: { id: number }) {
   const mailbox = useMailbox(id);
   const stores = useStores();
   const queryClient = useQueryClient();
-  const [backfillDays, setBackfillDays] = useState(7);
+  const [backfillDays, setBackfillDays] = useState(15);
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["mailbox", id] });
     queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
@@ -69,11 +69,17 @@ function MailboxCard({ id }: { id: number }) {
     mutationFn: () => api(`/mailboxes/${id}/reconcile`, "POST"),
     onSuccess: refresh,
   });
+  // Re-imports the last N days on a mailbox that is already syncing; the worker picks it up within a minute.
+  const importOlder = useMutation({
+    mutationFn: (days: number) => api(`/mailboxes/${id}/import`, "POST", { days }),
+    onSuccess: refresh,
+  });
 
   if (!mailbox.data) return null;
   const m: MailboxDetail = mailbox.data;
   const storeOptions = (stores.data ?? []).map((s) => ({ value: String(s.id), label: s.name }));
   const defaultUnmapped = m.addresses.some((a) => a.is_default && a.store_id === null);
+  const importing = m.status === "active" && m.backfilled_at === null;
 
   return (
     <Stack gap="xs" p="md" style={{ border: "1px solid var(--mantine-color-gray-3)", borderRadius: 8 }}>
@@ -82,15 +88,15 @@ function MailboxCard({ id }: { id: number }) {
           <Text fw={600}>{m.google_email}</Text>
           <Badge color={STATUS_COLOR[m.status] ?? "gray"}>{m.status}</Badge>
         </Group>
-        <Group gap="xs">
-          {m.status === "pending" && (
+        <Group gap="xs" align="flex-end">
+          {(m.status === "pending" || m.status === "active") && (
             <NumberInput
               size="xs"
               w={150}
               min={1}
               max={90}
               value={backfillDays}
-              onChange={(v) => setBackfillDays(Number(v) || 7)}
+              onChange={(v) => setBackfillDays(Number(v) || 15)}
               label="Import last N days"
             />
           )}
@@ -106,6 +112,15 @@ function MailboxCard({ id }: { id: number }) {
           )}
           {m.status === "active" && (
             <>
+              <Button
+                size="xs"
+                variant="default"
+                disabled={importing}
+                loading={importOlder.isPending}
+                onClick={() => importOlder.mutate(backfillDays)}
+              >
+                Import older mail
+              </Button>
               <Button size="xs" variant="default" loading={reconcile.isPending} onClick={() => reconcile.mutate()}>
                 Run check now
               </Button>
@@ -123,6 +138,13 @@ function MailboxCard({ id }: { id: number }) {
         </Alert>
       )}
       {activate.isError && <Alert color="red" p="xs">{activate.error.message}</Alert>}
+      {importOlder.isError && <Alert color="red" p="xs">{importOlder.error.message}</Alert>}
+      {importing && (
+        <Alert color="blue" p="xs">
+          Importing the last {m.backfill_days} days of mail. It starts within a minute and can take a few minutes; mail
+          already here is skipped.
+        </Alert>
+      )}
 
       <Table>
         <Table.Thead>
