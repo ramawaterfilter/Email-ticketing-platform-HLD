@@ -196,7 +196,10 @@ def retrieve(
     )
     rows = db.scalars(
         select(KbChunk)
-        .where(scope_filter, KbChunk.embedding.is_not(None))
+        # Chunks stay stored when a document is switched off (so switching it back on is instant),
+        # which means the on/off flag has to be checked here, on the document itself.
+        .join(KbDocument, KbDocument.id == KbChunk.document_id)
+        .where(scope_filter, KbChunk.embedding.is_not(None), KbDocument.is_active.is_(True))
         .order_by(KbChunk.embedding.cosine_distance(query_vec))
         .limit(k)
     ).all()

@@ -93,6 +93,31 @@ def test_retrieve_returns_the_most_relevant_document(monkeypatch):
         assert used[0]["title"] == "Refunds"  # nearest to the refund query
 
 
+def test_retrieve_skips_a_document_that_is_switched_off(monkeypatch):
+    _use_fake_embedder(monkeypatch)
+    with SessionLocal() as db:
+        store = make_store(db)
+        refunds = KbDocument(store_id=store.id, title="Refunds", body_text="Customers can get a refund or return items.")
+        install = KbDocument(store_id=store.id, title="Install", body_text="How to install the water filter cartridge.")
+        db.add_all([refunds, install])
+        db.flush()
+        for d in (refunds, install):
+            reindex_document(db, d)
+        db.commit()
+        embed_pending_chunks(db)
+
+        refunds.is_active = False  # what the "off" switch on the Knowledge base page does
+        db.commit()
+        passages, used = retrieve(db, store.id, "I want a refund for my return", FakeEmbedder())
+        assert all(d["title"] != "Refunds" for d in used)
+        assert "refund or return" not in passages
+
+        refunds.is_active = True  # switching it back on needs no re-embedding
+        db.commit()
+        _passages, used = retrieve(db, store.id, "I want a refund for my return", FakeEmbedder())
+        assert used[0]["title"] == "Refunds"
+
+
 def test_build_prompt_uses_semantic_when_embeddings_on(monkeypatch):
     _use_fake_embedder(monkeypatch)
     with SessionLocal() as db:
