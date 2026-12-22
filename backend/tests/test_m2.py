@@ -161,6 +161,11 @@ def test_gmail_quota_403_is_a_rate_limit_not_an_auth_failure():
     quota = b'{"error": {"code": 403, "errors": [{"domain": "usageLimits", "reason": "rateLimitExceeded"}]}}'
     denied = b'{"error": {"code": 403, "errors": [{"domain": "global", "reason": "insufficientPermissions"}]}}'
     assert is_rate_limit(403, quota) and is_rate_limit(429, b"")
+    # Google's newer error format carries the reason under details[] and/or only a status.
+    newer = b'{"error": {"code": 403, "status": "PERMISSION_DENIED", "message": "x", "details": [{"reason": "RATE_LIMIT_EXCEEDED"}]}}'
+    status_only = b'{"error": {"code": 403, "message": "x", "status": "RESOURCE_EXHAUSTED"}}'
+    text_only = b'{"error": {"code": 403, "message": "Quota exceeded for quota metric \'Queries\'"}}'
+    assert is_rate_limit(403, newer) and is_rate_limit(403, status_only) and is_rate_limit(403, text_only)
     assert not is_rate_limit(403, denied) and not is_rate_limit(403, b"not json") and not is_rate_limit(401, quota)
 
 
@@ -319,3 +324,22 @@ def test_nightly_reconcile_is_due_from_0200_ist():
     assert reconcile_day(datetime(2026, 12, 20, 20, 30, tzinfo=utc)) == date(2026, 12, 21)  # 02:00 IST
     assert reconcile_day(datetime(2026, 12, 21, 18, 29, tzinfo=utc)) == date(2026, 12, 21)  # 23:59 IST
     assert reconcile_day(datetime(2026, 12, 21, 18, 30, tzinfo=utc)) is None  # 00:00 IST on the 22nd
+
+
+def test_a_revoked_token_during_reconcile_records_why_the_account_stopped(setup):
+    db, mailbox, store, gmail = setup
+    gmail.auth_revoked = True
+    reconcile_mailbox(db, mailbox, gmail)
+    assert mailbox.status == "error"
+    assert sync_error_kind(mailbox.last_sync_error) == "access_revoked"
+
+
+def test_a_rate_limit_during_reconcile_or_import_keeps_the_account_active(setup):
+    from app.gmail.sync import backfill_mailbox
+
+    db, mailbox, store, gmail = setup
+    gmail.rate_limited = True
+    reconcile_mailbox(db, mailbox, gmail)
+    backfill_mailbox(db, mailbox, gmail)
+    assert mailbox.status == "active"
+
