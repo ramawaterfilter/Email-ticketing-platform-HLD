@@ -1,4 +1,4 @@
-import { Badge, Group, Loader, SegmentedControl, Stack, Table, Tabs, Text, TextInput, Title } from "@mantine/core";
+import { Badge, Button, Group, Loader, SegmentedControl, Stack, Table, Tabs, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -48,6 +48,7 @@ export default function Inbox() {
   if (search.trim()) query += `&q=${encodeURIComponent(search.trim())}`;
   if (sla !== "all") query += `&sla=${sla}`;
   const tickets = useTickets(query);
+  const items = tickets.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
     <Stack>
@@ -86,8 +87,8 @@ export default function Inbox() {
       </Group>
 
       {tickets.isPending && <Loader />}
-      {tickets.data?.items.length === 0 && <Text c="dimmed">No tickets here.</Text>}
-      {!!tickets.data?.items.length && (
+      {tickets.isSuccess && items.length === 0 && <Text c="dimmed">No tickets here.</Text>}
+      {items.length > 0 && (
         <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr>
@@ -101,11 +102,24 @@ export default function Inbox() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {tickets.data.items.map((t) => (
+            {items.map((t) => (
               <Row key={t.id} t={t} />
             ))}
           </Table.Tbody>
         </Table>
+      )}
+      {items.length > 0 && (
+        <Stack gap="xs" align="center">
+          <Text size="xs" c="dimmed">
+            Showing {items.length} {items.length === 1 ? "ticket" : "tickets"}
+            {tickets.hasNextPage ? "" : " (that is all of them)"}
+          </Text>
+          {tickets.hasNextPage && (
+            <Button variant="default" loading={tickets.isFetchingNextPage} onClick={() => tickets.fetchNextPage()}>
+              Load more
+            </Button>
+          )}
+        </Stack>
       )}
     </Stack>
   );
