@@ -255,3 +255,29 @@ def test_list_filters_by_priority_received_date_and_executive(login, db):
     assert subjects("received_from=2026-12-01T00:00:00Z&received_to=2026-12-02T00:00:00Z") == ["Old"]
     assert subjects(f"assignee_id={agent.id}") == ["Old"]
 
+
+def test_list_shows_the_latest_mail_first_across_pages(login, db):
+    from datetime import datetime, timezone
+
+    store = make_store(db)
+    mailbox = make_mailbox(db)
+    make_address(db, mailbox, store, "support@store.com", default=True)
+    ms = lambda day: int(datetime(2026, 12, day, 10, tzinfo=timezone.utc).timestamp() * 1000)  # noqa: E731
+    # Ingested out of order on purpose: the order on screen follows when the mail arrived.
+    for day in (5, 20, 1, 12, 8):
+        do_ingest(db, mailbox, build_message(f"d{day}", thread_id=f"d{day}", subject=f"Day {day}", internal_ms=ms(day)))
+    # Editing an old ticket must not push it to the top.
+    oldest = db.query(Ticket).filter_by(subject="Day 1").one()
+    oldest.priority = "high"
+    db.commit()
+
+    admin = login(BOSS)
+    seen, cursor = [], None
+    while True:
+        page = admin.get("/api/v1/tickets?limit=2" + (f"&cursor={cursor}" if cursor else "")).json()
+        seen += [t["subject"] for t in page["items"]]
+        cursor = page["next_cursor"]
+        if not cursor:
+            break
+    assert seen == ["Day 20", "Day 12", "Day 8", "Day 5", "Day 1"]
+
