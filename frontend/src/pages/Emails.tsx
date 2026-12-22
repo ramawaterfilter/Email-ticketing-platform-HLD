@@ -1,4 +1,17 @@
-import { Alert, Badge, Button, Group, NumberInput, Select, Stack, Table, Text, Title } from "@mantine/core";
+import {
+  Alert,
+  Badge,
+  Button,
+  Group,
+  Modal,
+  NumberInput,
+  Select,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -75,8 +88,21 @@ function MailboxCard({ id }: { id: number }) {
     onSuccess: refresh,
   });
 
+  // Removing an account deletes its tickets too, so it asks for the address to be typed first.
+  const [removing, setRemoving] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState("");
+  const remove = useMutation({
+    mutationFn: () => api(`/mailboxes/${id}`, "DELETE", { confirm_email: confirmEmail }),
+    onSuccess: () => {
+      setRemoving(false);
+      queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
+      queryClient.invalidateQueries({ queryKey: ["tickets"] });
+    },
+  });
+
   if (!mailbox.data) return null;
   const m: MailboxDetail = mailbox.data;
+  const confirmed = confirmEmail.trim().toLowerCase() === m.google_email.toLowerCase();
   const storeOptions = (stores.data ?? []).map((s) => ({ value: String(s.id), label: s.name }));
   const defaultUnmapped = m.addresses.some((a) => a.is_default && a.store_id === null);
   const importing = m.status === "active" && m.backfilled_at === null;
@@ -129,6 +155,18 @@ function MailboxCard({ id }: { id: number }) {
               </Button>
             </>
           )}
+          <Button
+            size="xs"
+            variant="subtle"
+            color="red"
+            onClick={() => {
+              remove.reset();
+              setConfirmEmail("");
+              setRemoving(true);
+            }}
+          >
+            Remove
+          </Button>
         </Group>
       </Group>
 
@@ -138,6 +176,34 @@ function MailboxCard({ id }: { id: number }) {
         </Alert>
       )}
       {activate.isError && <Alert color="red" p="xs">{activate.error.message}</Alert>}
+      <Modal opened={removing} onClose={() => setRemoving(false)} title="Remove this email account?">
+        <Stack gap="sm">
+          <Alert color="red" p="xs">
+            This permanently deletes <b>{m.google_email}</b> from the desk together with{" "}
+            <b>
+              {m.ticket_count} {m.ticket_count === 1 ? "ticket" : "tickets"}
+            </b>{" "}
+            that came through it, including every message, note and reply draft. It cannot be undone. The emails
+            themselves stay in Gmail.
+          </Alert>
+          <TextInput
+            label={`Type ${m.google_email} to confirm`}
+            value={confirmEmail}
+            onChange={(e) => setConfirmEmail(e.currentTarget.value)}
+            autoComplete="off"
+            data-autofocus
+          />
+          {remove.isError && <Alert color="red" p="xs">{remove.error.message}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setRemoving(false)}>
+              Cancel
+            </Button>
+            <Button color="red" disabled={!confirmed} loading={remove.isPending} onClick={() => remove.mutate()}>
+              Delete account and tickets
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
       {importOlder.isError && <Alert color="red" p="xs">{importOlder.error.message}</Alert>}
       {importing && (
         <Alert color="blue" p="xs">

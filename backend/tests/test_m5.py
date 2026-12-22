@@ -128,3 +128,45 @@ def test_new_mailboxes_default_to_a_15_day_import(db):
     db.commit()
     assert mailbox.backfill_days == 15
 
+
+def test_removing_an_account_deletes_its_tickets_but_not_another_accounts(login, db):
+    from app.models import AuditLog, Customer, SupportAddress
+
+    store, mailbox = seed(db)
+    other = make_mailbox(db, "other@store.com")
+    make_address(db, other, store, "other@store.com", default=True)
+    gmail = FakeGmail()
+    gmail.add(build_message("a1", thread_id="a1", from_addr="only-here@buyer.com"))
+    gmail.add(build_message("a2", thread_id="a2", from_addr="both@buyer.com"))
+    other_gmail = FakeGmail("other@store.com")
+    other_gmail.add(build_message("b1", thread_id="b1", from_addr="both@buyer.com", to="other@store.com"))
+    mailbox_id, other_id = mailbox.id, other.id
+    clients = {mailbox_id: gmail, other_id: other_gmail}
+    run_sync_once(factory=lambda m: clients[m.id])
+    assert db.query(Ticket).count() == 3
+
+    admin = login("boss@example.com")
+    url = f"/api/v1/mailboxes/{mailbox_id}"
+    assert admin.get(url).json()["ticket_count"] == 2
+    assert admin.request("DELETE", url, json={"confirm_email": "wrong@store.com"}).status_code == 400
+    assert db.query(Ticket).count() == 3  # a wrong confirmation deletes nothing
+
+    r = admin.request("DELETE", url, json={"confirm_email": "support@store.com"})
+    assert r.status_code == 200 and r.json()["tickets_deleted"] == 2
+    db.expire_all()
+    assert db.get(Mailbox, mailbox_id) is None and db.get(Mailbox, other_id) is not None
+    assert db.query(Ticket).count() == 1 and db.query(Message).count() == 1  # the other account is untouched
+    assert db.query(SupportAddress).filter_by(mailbox_id=mailbox_id).count() == 0
+    emails = {c.email for c in db.query(Customer)}
+    assert emails == {"both@buyer.com"}  # still has a ticket elsewhere; the other customer is gone
+    assert db.query(AuditLog).filter_by(action="mailbox.delete").count() == 1
+
+
+def test_only_an_admin_can_remove_an_account(login, db, add_user):
+    store, mailbox = seed(db)
+    add_user("exec@example.com", "executive")
+    r = login("exec@example.com").request(
+        "DELETE", f"/api/v1/mailboxes/{mailbox.id}", json={"confirm_email": "support@store.com"}
+    )
+    assert r.status_code == 403 and db.get(Mailbox, mailbox.id) is not None
+

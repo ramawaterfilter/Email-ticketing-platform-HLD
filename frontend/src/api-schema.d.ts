@@ -388,7 +388,14 @@ export interface paths {
         get: operations["get_mailbox_api_v1_mailboxes__mailbox_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Mailbox
+         * @description Remove an email account together with every ticket that came through it. Cannot be undone.
+         *
+         *     Messages, attachments, events and drafts go with their tickets (database cascades), then
+         *     customers left with no ticket at all. The mail itself stays in Gmail.
+         */
+        delete: operations["delete_mailbox_api_v1_mailboxes__mailbox_id__delete"];
         options?: never;
         head?: never;
         /** Update Mailbox */
@@ -1171,6 +1178,16 @@ export interface components {
             /** Embedding Configured */
             embedding_configured: boolean;
         };
+        /** MailboxDelete */
+        MailboxDelete: {
+            /** Confirm Email */
+            confirm_email: string;
+        };
+        /** MailboxDeleted */
+        MailboxDeleted: {
+            /** Tickets Deleted */
+            tickets_deleted: number;
+        };
         /** MailboxDetail */
         MailboxDetail: {
             /** Last Sync Error */
@@ -1187,6 +1204,8 @@ export interface components {
             backfill_days: number;
             /** Backfilled At */
             backfilled_at: string | null;
+            /** Ticket Count */
+            ticket_count: number;
             /** Addresses */
             addresses: components["schemas"]["SupportAddressOut"][];
             last_sync_run: components["schemas"]["SyncRunOut"] | null;
@@ -2512,6 +2531,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MailboxDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_mailbox_api_v1_mailboxes__mailbox_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mailbox_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailboxDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxDeleted"];
                 };
             };
             /** @description Validation Error */

@@ -123,6 +123,7 @@ class MailboxOut(_SyncErrorKind):
 
 
 class MailboxDetail(MailboxOut):
+    ticket_count: int  # tickets that would be deleted with this account
     addresses: list[SupportAddressOut]
     last_sync_run: SyncRunOut | None
     last_reconcile: SyncRunOut | None
@@ -140,6 +141,14 @@ class MailboxPatch(In):
 
 class MailboxImport(In):
     days: int = Field(ge=1, le=90)
+
+
+class MailboxDelete(In):
+    confirm_email: str  # must equal the account's address; guards against deleting the wrong one
+
+
+class MailboxDeleted(Out):
+    tickets_deleted: int
 
 
 # ---- Tickets (milestone 3) ----

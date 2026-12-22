@@ -6,16 +6,26 @@ import secrets
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from ..audit import record as log_audit
 from ..auth import require_role
 from ..config import settings
 from ..db import get_db
 from ..errors import ApiError
 from ..gmail.client import DESK_LABEL, SCOPES, client_for
-from ..models import Mailbox, Store, SupportAddress, SyncRun
-from ..schemas import MailboxDetail, MailboxImport, MailboxOut, MailboxPatch, SupportAddressOut, SupportAddressPatch
+from ..models import AppUser, Customer, Mailbox, Message, Store, SupportAddress, SyncRun, Ticket
+from ..schemas import (
+    MailboxDeleted,
+    MailboxDelete,
+    MailboxDetail,
+    MailboxImport,
+    MailboxOut,
+    MailboxPatch,
+    SupportAddressOut,
+    SupportAddressPatch,
+)
 
 router = APIRouter(tags=["mailboxes"], dependencies=[Depends(require_role("admin"))])
 
@@ -69,10 +79,47 @@ def get_mailbox(mailbox_id: int, db: Session = Depends(get_db)):
     ).all()
     return MailboxDetail(
         **MailboxOut.model_validate(mailbox).model_dump(),
+        ticket_count=db.scalar(select(func.count()).select_from(Ticket).where(Ticket.mailbox_id == mailbox_id)),
         addresses=[SupportAddressOut.model_validate(a) for a in addresses],
         last_sync_run=_last_run(db, mailbox_id, "sync"),
         last_reconcile=_last_run(db, mailbox_id, "reconcile"),
     )
+
+
+@router.delete("/mailboxes/{mailbox_id}", response_model=MailboxDeleted)
+def delete_mailbox(
+    mailbox_id: int,
+    body: MailboxDelete,
+    db: Session = Depends(get_db),
+    actor: AppUser = Depends(require_role("admin")),
+):
+    """Remove an email account together with every ticket that came through it. Cannot be undone.
+
+    Messages, attachments, events and drafts go with their tickets (database cascades), then
+    customers left with no ticket at all. The mail itself stays in Gmail.
+    """
+    from ..worker import LOCK_NAMESPACE
+
+    mailbox = db.get(Mailbox, mailbox_id)
+    if mailbox is None:
+        raise ApiError(404, "not_found", "Mailbox not found")
+    if body.confirm_email.strip().lower() != mailbox.google_email.lower():
+        raise ApiError(400, "confirm_mismatch", "Type the account's email address exactly to confirm")
+    # The worker holds this lock while it syncs the mailbox; deleting under it would race the sync.
+    if not db.scalar(text("select pg_try_advisory_xact_lock(:ns, :id)"), {"ns": LOCK_NAMESPACE, "id": mailbox_id}):
+        raise ApiError(409, "sync_running", "This account is syncing right now. Try again in a minute.")
+
+    email = mailbox.google_email
+    tickets = db.execute(delete(Ticket).where(Ticket.mailbox_id == mailbox_id)).rowcount
+    db.execute(delete(Message).where(Message.mailbox_id == mailbox_id))  # none expected; keeps the FK from blocking
+    db.execute(delete(Customer).where(~select(Ticket.id).where(Ticket.customer_id == Customer.id).exists()))
+    db.delete(mailbox)  # its addresses and sync history cascade
+    log_audit(
+        db, actor, "mailbox.delete", target_type="mailbox", target_id=mailbox_id,
+        summary=f"Removed email account {email} and its {tickets} tickets", tickets_deleted=tickets,
+    )
+    db.commit()
+    return MailboxDeleted(tickets_deleted=tickets)
 
 
 @router.patch("/mailboxes/{mailbox_id}", response_model=MailboxOut)
