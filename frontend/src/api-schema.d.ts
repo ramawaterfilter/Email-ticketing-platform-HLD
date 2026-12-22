@@ -412,6 +412,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mailboxes/{mailbox_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Older Mail
+         * @description Queue a re-import of the last N days for a mailbox that is already syncing.
+         *
+         *     Clearing backfilled_at makes the worker run the backfill on its next tick (within a minute).
+         *     Mail that is already stored is skipped, so this never creates duplicates.
+         */
+        post: operations["import_older_mail_api_v1_mailboxes__mailbox_id__import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support-addresses": {
         parameters: {
             query?: never;
@@ -1160,6 +1183,10 @@ export interface components {
             status: string;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Backfill Days */
+            backfill_days: number;
+            /** Backfilled At */
+            backfilled_at: string | null;
             /** Addresses */
             addresses: components["schemas"]["SupportAddressOut"][];
             last_sync_run: components["schemas"]["SyncRunOut"] | null;
@@ -1182,6 +1209,11 @@ export interface components {
             /** Last Sync Error Kind */
             readonly last_sync_error_kind: ("rate_limited" | "access_revoked" | "sync_error") | null;
         };
+        /** MailboxImport */
+        MailboxImport: {
+            /** Days */
+            days: number;
+        };
         /** MailboxOut */
         MailboxOut: {
             /** Last Sync Error */
@@ -1194,6 +1226,10 @@ export interface components {
             status: string;
             /** Last Sync At */
             last_sync_at: string | null;
+            /** Backfill Days */
+            backfill_days: number;
+            /** Backfilled At */
+            backfilled_at: string | null;
             /** Last Sync Error Kind */
             readonly last_sync_error_kind: ("rate_limited" | "access_revoked" | "sync_error") | null;
         };
@@ -2534,6 +2570,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_older_mail_api_v1_mailboxes__mailbox_id__import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mailbox_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailboxImport"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

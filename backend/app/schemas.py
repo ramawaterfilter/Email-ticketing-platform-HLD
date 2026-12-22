@@ -118,6 +118,8 @@ class MailboxOut(_SyncErrorKind):
     google_email: str
     status: str
     last_sync_at: datetime | None
+    backfill_days: int
+    backfilled_at: datetime | None  # null while an import of the last backfill_days is queued or running
 
 
 class MailboxDetail(MailboxOut):
@@ -134,6 +136,10 @@ class SupportAddressPatch(In):
 class MailboxPatch(In):
     status: Literal["active", "disabled"] | None = None
     backfill_days: int | None = Field(None, ge=1, le=90)
+
+
+class MailboxImport(In):
+    days: int = Field(ge=1, le=90)
 
 
 # ---- Tickets (milestone 3) ----
