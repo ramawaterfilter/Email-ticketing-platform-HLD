@@ -78,19 +78,24 @@ def _item(t: Ticket) -> TicketListItem:
         awaiting_reply_since=t.awaiting_reply_since,
         reply_due_at=t.reply_due_at,
         last_customer_message_at=t.last_customer_message_at,
-        received_at=t.last_customer_message_at or t.created_at,
+        received_at=_received_at(t),
         updated_at=t.updated_at,
     )
 
 
+def _received_at(t: Ticket) -> datetime:
+    return t.last_customer_message_at or t.created_at
+
+
 def _encode_cursor(t: Ticket) -> str:
-    return base64.urlsafe_b64encode(f"{t.updated_at.timestamp()}:{t.id}".encode()).decode()
+    # ISO text keeps the exact microseconds, so the next page starts exactly after this row.
+    return base64.urlsafe_b64encode(f"{_received_at(t).isoformat()}|{t.id}".encode()).decode()
 
 
 def _decode_cursor(cursor: str) -> tuple[datetime, int]:
     try:
-        ts, tid = base64.urlsafe_b64decode(cursor.encode()).decode().split(":")
-        return datetime.fromtimestamp(float(ts), timezone.utc), int(tid)
+        ts, tid = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+        return datetime.fromisoformat(ts), int(tid)
     except (ValueError, binascii.Error) as exc:
         raise ApiError(400, "bad_cursor", "Invalid pagination cursor") from exc
 
@@ -147,11 +152,11 @@ def list_tickets(
     if q:
         query = _apply_search(query, q)
 
-    # Keyset pagination: most recently updated first, stable on (updated_at, id).
-    query = query.order_by(Ticket.updated_at.desc(), Ticket.id.desc())
+    # Latest mail first. Keyset pagination, stable on (received time, id).
+    query = query.order_by(RECEIVED_AT.desc(), Ticket.id.desc())
     if cursor:
         cur_time, cur_id = _decode_cursor(cursor)
-        query = query.where(tuple_(Ticket.updated_at, Ticket.id) < (cur_time, cur_id))
+        query = query.where(tuple_(RECEIVED_AT, Ticket.id) < (cur_time, cur_id))
 
     rows = db.scalars(query.limit(limit + 1)).all()
     has_more = len(rows) > limit
