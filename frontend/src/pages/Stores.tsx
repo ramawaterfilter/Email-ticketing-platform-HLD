@@ -59,52 +59,54 @@ export default function Stores() {
       </Group>
       {stores.isError && <Alert color="red">Could not load stores.</Alert>}
 
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Name</Table.Th>
-            <Table.Th>Email signature</Table.Th>
-            <Table.Th>Status</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {stores.data?.map((s) => (
-            <Table.Tr key={s.id}>
-              <Table.Td>{s.name}</Table.Td>
-              <Table.Td style={{ whiteSpace: "pre-wrap" }}>{s.signature_text || "—"}</Table.Td>
-              <Table.Td>
-                <Badge color={s.is_active ? "green" : "gray"}>{s.is_active ? "Active" : "Inactive"}</Badge>
-              </Table.Td>
-              <Table.Td ta="right">
-                <Button
-                  variant="subtle"
-                  size="xs"
-                  onClick={() =>
-                    open({
-                      id: s.id,
-                      name: s.name,
-                      signature_text: s.signature_text,
-                      ai_guidance: s.ai_guidance,
-                      is_active: s.is_active,
-                      shopify_domain: s.shopify_domain ?? "",
-                      shopify_token: "",
-                      shopify_connected: s.shopify_connected,
-                    })
-                  }
-                >
-                  Edit
-                </Button>
-              </Table.Td>
-            </Table.Tr>
-          ))}
-          {stores.data?.length === 0 && (
+      <Table.ScrollContainer minWidth={560}>
+        <Table>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={4}>No stores yet. Add your first store.</Table.Td>
+              <Table.Th>Name</Table.Th>
+              <Table.Th>Email signature</Table.Th>
+              <Table.Th>Status</Table.Th>
+              <Table.Th />
             </Table.Tr>
-          )}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {stores.data?.map((s) => (
+              <Table.Tr key={s.id}>
+                <Table.Td>{s.name}</Table.Td>
+                <Table.Td style={{ whiteSpace: "pre-wrap" }}>{s.signature_text || "—"}</Table.Td>
+                <Table.Td>
+                  <Badge color={s.is_active ? "green" : "gray"}>{s.is_active ? "Active" : "Inactive"}</Badge>
+                </Table.Td>
+                <Table.Td ta="right">
+                  <Button
+                    variant="subtle"
+                    size="xs"
+                    onClick={() =>
+                      open({
+                        id: s.id,
+                        name: s.name,
+                        signature_text: s.signature_text,
+                        ai_guidance: s.ai_guidance,
+                        is_active: s.is_active,
+                        shopify_domain: s.shopify_domain ?? "",
+                        shopify_token: "",
+                        shopify_connected: s.shopify_connected,
+                      })
+                    }
+                  >
+                    Edit
+                  </Button>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+            {stores.data?.length === 0 && (
+              <Table.Tr>
+                <Table.Td colSpan={4}>No stores yet. Add your first store.</Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
 
       <Modal opened={draft !== null} onClose={() => setDraft(null)} title={draft?.id ? "Edit store" : "Add store"}>
         {draft && (

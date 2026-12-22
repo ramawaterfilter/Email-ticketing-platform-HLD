@@ -126,40 +126,42 @@ function PerformanceCard() {
           allowDeselect={false}
         />
       </Group>
-      <Table highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Executive</Table.Th>
-            <Table.Th ta="right">Assigned</Table.Th>
-            <Table.Th ta="right">Resolved</Table.Th>
-            <Table.Th ta="right">Open now</Table.Th>
-            <Table.Th ta="right">Reopened</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {perf.data?.rows.map((r) => (
-            <Table.Tr key={r.id}>
-              <Table.Td>
-                <Text>{r.name}</Text>
-                <Text size="xs" c="dimmed">
-                  {r.email}
-                </Text>
-              </Table.Td>
-              <Table.Td ta="right">{r.assigned}</Table.Td>
-              <Table.Td ta="right">{r.resolved}</Table.Td>
-              <Table.Td ta="right">{r.open}</Table.Td>
-              <Table.Td ta="right">{r.reopened}</Table.Td>
-            </Table.Tr>
-          ))}
-          {perf.data?.rows.length === 0 && (
+      <Table.ScrollContainer minWidth={640}>
+        <Table highlightOnHover>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={5}>
-                <Text c="dimmed">No executives yet.</Text>
-              </Table.Td>
+              <Table.Th>Executive</Table.Th>
+              <Table.Th ta="right">Assigned</Table.Th>
+              <Table.Th ta="right">Resolved</Table.Th>
+              <Table.Th ta="right">Open now</Table.Th>
+              <Table.Th ta="right">Reopened</Table.Th>
             </Table.Tr>
-          )}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {perf.data?.rows.map((r) => (
+              <Table.Tr key={r.id}>
+                <Table.Td>
+                  <Text>{r.name}</Text>
+                  <Text size="xs" c="dimmed">
+                    {r.email}
+                  </Text>
+                </Table.Td>
+                <Table.Td ta="right">{r.assigned}</Table.Td>
+                <Table.Td ta="right">{r.resolved}</Table.Td>
+                <Table.Td ta="right">{r.open}</Table.Td>
+                <Table.Td ta="right">{r.reopened}</Table.Td>
+              </Table.Tr>
+            ))}
+            {perf.data?.rows.length === 0 && (
+              <Table.Tr>
+                <Table.Td colSpan={5}>
+                  <Text c="dimmed">No executives yet.</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
     </Card>
   );
 }

@@ -35,7 +35,7 @@ export default function Login() {
       h="100vh"
       style={{ backgroundColor: "light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8))" }}
     >
-      <Paper withBorder shadow="md" p="xl" w={400} radius="lg">
+      <Paper withBorder shadow="md" p="xl" w={400} maw="calc(100vw - 32px)" radius="lg">
         <Stack>
           <Stack gap="xs" align="center">
             <img

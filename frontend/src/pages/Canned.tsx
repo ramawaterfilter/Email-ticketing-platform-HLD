@@ -42,52 +42,54 @@ export default function Canned() {
         Saved reply snippets executives can insert while replying. Tag each to a store, or mark it shared.
       </Text>
 
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Title</Table.Th>
-            <Table.Th>Scope</Table.Th>
-            <Table.Th>Preview</Table.Th>
-            <Table.Th>Status</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {items.data?.map((c) => (
-            <Table.Tr key={c.id}>
-              <Table.Td>{c.title}</Table.Td>
-              <Table.Td>
-                <Badge variant="light" color={c.store_id === null ? "grape" : "blue"}>
-                  {storeName(c.store_id)}
-                </Badge>
-              </Table.Td>
-              <Table.Td>
-                <Text size="xs" c="dimmed" lineClamp={1} maw={320}>
-                  {c.body_text}
-                </Text>
-              </Table.Td>
-              <Table.Td>
-                <Badge color={c.is_active ? "green" : "gray"}>{c.is_active ? "Active" : "Off"}</Badge>
-              </Table.Td>
-              <Table.Td ta="right">
-                <Button size="compact-xs" variant="subtle" onClick={() => toggle.mutate(c)}>
-                  {c.is_active ? "Turn off" : "Turn on"}
-                </Button>
-                <Button size="compact-xs" variant="subtle" color="red" onClick={() => remove.mutate(c.id)}>
-                  Delete
-                </Button>
-              </Table.Td>
-            </Table.Tr>
-          ))}
-          {items.data?.length === 0 && (
+      <Table.ScrollContainer minWidth={560}>
+        <Table>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={5}>
-                <Text c="dimmed">No canned responses yet. Add your common replies (greetings, order status, returns).</Text>
-              </Table.Td>
+              <Table.Th>Title</Table.Th>
+              <Table.Th>Scope</Table.Th>
+              <Table.Th>Preview</Table.Th>
+              <Table.Th>Status</Table.Th>
+              <Table.Th />
             </Table.Tr>
-          )}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {items.data?.map((c) => (
+              <Table.Tr key={c.id}>
+                <Table.Td>{c.title}</Table.Td>
+                <Table.Td>
+                  <Badge variant="light" color={c.store_id === null ? "grape" : "blue"}>
+                    {storeName(c.store_id)}
+                  </Badge>
+                </Table.Td>
+                <Table.Td>
+                  <Text size="xs" c="dimmed" lineClamp={1} maw={320}>
+                    {c.body_text}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  <Badge color={c.is_active ? "green" : "gray"}>{c.is_active ? "Active" : "Off"}</Badge>
+                </Table.Td>
+                <Table.Td ta="right">
+                  <Button size="compact-xs" variant="subtle" onClick={() => toggle.mutate(c)}>
+                    {c.is_active ? "Turn off" : "Turn on"}
+                  </Button>
+                  <Button size="compact-xs" variant="subtle" color="red" onClick={() => remove.mutate(c.id)}>
+                    Delete
+                  </Button>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+            {items.data?.length === 0 && (
+              <Table.Tr>
+                <Table.Td colSpan={5}>
+                  <Text c="dimmed">No canned responses yet. Add your common replies (greetings, order status, returns).</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
 
       <AddModal opened={adding} onClose={() => setAdding(false)} onSaved={refresh} />
     </Stack>

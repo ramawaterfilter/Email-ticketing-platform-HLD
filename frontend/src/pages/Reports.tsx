@@ -141,35 +141,37 @@ export default function Reports() {
             By store
           </Title>
           <Card p={0}>
-            <Table verticalSpacing="sm" horizontalSpacing="lg" highlightOnHover>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Store</Table.Th>
-                  <Table.Th ta="right">Created</Table.Th>
-                  <Table.Th ta="right">Resolved</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {r.by_store.map((s) => (
-                  <Table.Tr key={s.id}>
-                    <Table.Td>{s.name}</Table.Td>
-                    <Table.Td ta="right" style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {s.created}
-                    </Table.Td>
-                    <Table.Td ta="right" style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {s.resolved}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-                {r.by_store.length === 0 && (
+            <Table.ScrollContainer minWidth={640}>
+              <Table verticalSpacing="sm" horizontalSpacing="lg" highlightOnHover>
+                <Table.Thead>
                   <Table.Tr>
-                    <Table.Td colSpan={3}>
-                      <Text c="dimmed">No tickets in this period.</Text>
-                    </Table.Td>
+                    <Table.Th>Store</Table.Th>
+                    <Table.Th ta="right">Created</Table.Th>
+                    <Table.Th ta="right">Resolved</Table.Th>
                   </Table.Tr>
-                )}
-              </Table.Tbody>
-            </Table>
+                </Table.Thead>
+                <Table.Tbody>
+                  {r.by_store.map((s) => (
+                    <Table.Tr key={s.id}>
+                      <Table.Td>{s.name}</Table.Td>
+                      <Table.Td ta="right" style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {s.created}
+                      </Table.Td>
+                      <Table.Td ta="right" style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {s.resolved}
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                  {r.by_store.length === 0 && (
+                    <Table.Tr>
+                      <Table.Td colSpan={3}>
+                        <Text c="dimmed">No tickets in this period.</Text>
+                      </Table.Td>
+                    </Table.Tr>
+                  )}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
           </Card>
         </>
       )}

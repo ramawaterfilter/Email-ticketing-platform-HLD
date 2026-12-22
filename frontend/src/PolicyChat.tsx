@@ -59,7 +59,7 @@ export default function PolicyChat() {
         right: 24,
         bottom: 24,
         zIndex: 200,
-        width: 380,
+        width: "min(380px, calc(100vw - 24px))",
         maxWidth: "calc(100vw - 48px)",
         height: 520,
         maxHeight: "calc(100vh - 48px)",

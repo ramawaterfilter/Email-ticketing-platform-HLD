@@ -79,103 +79,105 @@ export default function Kb() {
         {isAdmin ? " Tag each to a store, or mark it shared." : " View only — ask an admin to make changes."}
       </Text>
 
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Title</Table.Th>
-            <Table.Th>Scope</Table.Th>
-            <Table.Th>Size</Table.Th>
-            <Table.Th>Status</Table.Th>
-            <Table.Th />
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {docs.data?.map((d) => (
-            <Table.Tr key={d.id}>
-              <Table.Td>
-                {d.title}
-                {d.filename && (
-                  <Text span c="dimmed" size="xs">
-                    {" "}
-                    · {d.filename}
-                  </Text>
-                )}
-                {d.source_url && (
-                  <Anchor href={d.source_url} target="_blank" rel="noreferrer" size="xs" display="block" lineClamp={1}>
-                    {d.source_url}
-                  </Anchor>
-                )}
-              </Table.Td>
-              <Table.Td>
-                {isAdmin ? (
-                  <Select
-                    size="xs"
-                    w={190}
-                    data={scopeOptions}
-                    value={d.store_id === null ? "shared" : String(d.store_id)}
-                    allowDeselect={false}
-                    disabled={setScope.isPending && setScope.variables?.id === d.id}
-                    onChange={(value) => value && setScope.mutate({ id: d.id, value })}
-                  />
-                ) : (
-                  <Badge variant="light" color={d.store_id === null ? "grape" : "blue"}>
-                    {scopeLabel(d.store_id)}
-                  </Badge>
-                )}
-              </Table.Td>
-              <Table.Td>
-                {d.char_count.toLocaleString()} chars
-                {d.chunks > 0 &&
-                  (d.embedded === d.chunks ? (
-                    <Text size="xs" c="teal">
-                      Indexed · {d.chunks} chunks
-                    </Text>
-                  ) : (
-                    <Stack gap={2} mt={4} w={160}>
-                      <Progress value={Math.round((d.embedded / d.chunks) * 100)} size="sm" animated />
-                      <Text size="xs" c="dimmed">
-                        {Math.round((d.embedded / d.chunks) * 100)}% embedded ({d.embedded}/{d.chunks})
-                      </Text>
-                    </Stack>
-                  ))}
-              </Table.Td>
-              <Table.Td>
-                <Badge color={d.is_active ? "green" : "gray"}>{d.is_active ? "Active" : "Off"}</Badge>
-              </Table.Td>
-              <Table.Td ta="right">
-                {isAdmin && (
-                  <>
-                    {d.source_url && (
-                      <Button
-                        size="compact-xs"
-                        variant="subtle"
-                        leftSection={<IconRefresh size={13} />}
-                        loading={reimport.isPending && reimport.variables === d.id}
-                        onClick={() => reimport.mutate(d.id)}
-                      >
-                        Refresh
-                      </Button>
-                    )}
-                    <Button size="compact-xs" variant="subtle" onClick={() => toggle.mutate(d)}>
-                      {d.is_active ? "Turn off" : "Turn on"}
-                    </Button>
-                    <Button size="compact-xs" variant="subtle" color="red" onClick={() => remove.mutate(d.id)}>
-                      Delete
-                    </Button>
-                  </>
-                )}
-              </Table.Td>
-            </Table.Tr>
-          ))}
-          {docs.data?.length === 0 && (
+      <Table.ScrollContainer minWidth={760}>
+        <Table>
+          <Table.Thead>
             <Table.Tr>
-              <Table.Td colSpan={5}>
-                <Text c="dimmed">No documents yet. Add your warranty, returns and product policies.</Text>
-              </Table.Td>
+              <Table.Th>Title</Table.Th>
+              <Table.Th>Scope</Table.Th>
+              <Table.Th>Size</Table.Th>
+              <Table.Th>Status</Table.Th>
+              <Table.Th />
             </Table.Tr>
-          )}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {docs.data?.map((d) => (
+              <Table.Tr key={d.id}>
+                <Table.Td>
+                  {d.title}
+                  {d.filename && (
+                    <Text span c="dimmed" size="xs">
+                      {" "}
+                      · {d.filename}
+                    </Text>
+                  )}
+                  {d.source_url && (
+                    <Anchor href={d.source_url} target="_blank" rel="noreferrer" size="xs" display="block" lineClamp={1}>
+                      {d.source_url}
+                    </Anchor>
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  {isAdmin ? (
+                    <Select
+                      size="xs"
+                      w={190}
+                      data={scopeOptions}
+                      value={d.store_id === null ? "shared" : String(d.store_id)}
+                      allowDeselect={false}
+                      disabled={setScope.isPending && setScope.variables?.id === d.id}
+                      onChange={(value) => value && setScope.mutate({ id: d.id, value })}
+                    />
+                  ) : (
+                    <Badge variant="light" color={d.store_id === null ? "grape" : "blue"}>
+                      {scopeLabel(d.store_id)}
+                    </Badge>
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  {d.char_count.toLocaleString()} chars
+                  {d.chunks > 0 &&
+                    (d.embedded === d.chunks ? (
+                      <Text size="xs" c="teal">
+                        Indexed · {d.chunks} chunks
+                      </Text>
+                    ) : (
+                      <Stack gap={2} mt={4} w={160}>
+                        <Progress value={Math.round((d.embedded / d.chunks) * 100)} size="sm" animated />
+                        <Text size="xs" c="dimmed">
+                          {Math.round((d.embedded / d.chunks) * 100)}% embedded ({d.embedded}/{d.chunks})
+                        </Text>
+                      </Stack>
+                    ))}
+                </Table.Td>
+                <Table.Td>
+                  <Badge color={d.is_active ? "green" : "gray"}>{d.is_active ? "Active" : "Off"}</Badge>
+                </Table.Td>
+                <Table.Td ta="right">
+                  {isAdmin && (
+                    <>
+                      {d.source_url && (
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          leftSection={<IconRefresh size={13} />}
+                          loading={reimport.isPending && reimport.variables === d.id}
+                          onClick={() => reimport.mutate(d.id)}
+                        >
+                          Refresh
+                        </Button>
+                      )}
+                      <Button size="compact-xs" variant="subtle" onClick={() => toggle.mutate(d)}>
+                        {d.is_active ? "Turn off" : "Turn on"}
+                      </Button>
+                      <Button size="compact-xs" variant="subtle" color="red" onClick={() => remove.mutate(d.id)}>
+                        Delete
+                      </Button>
+                    </>
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+            {docs.data?.length === 0 && (
+              <Table.Tr>
+                <Table.Td colSpan={5}>
+                  <Text c="dimmed">No documents yet. Add your warranty, returns and product policies.</Text>
+                </Table.Td>
+              </Table.Tr>
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
 
       <AddModal opened={adding} onClose={() => setAdding(false)} onSaved={refresh} />
     </Stack>

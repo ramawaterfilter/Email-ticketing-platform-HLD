@@ -82,37 +82,39 @@ export default function Board() {
         <Text fw={600} mb="xs">
           Mailbox sync health
         </Text>
-        <Table>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Mailbox</Table.Th>
-              <Table.Th>Status</Table.Th>
-              <Table.Th>Last sync</Table.Th>
-              <Table.Th>Error</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {d.mailboxes.map((m) => (
-              <Table.Tr key={m.id}>
-                <Table.Td>{m.google_email}</Table.Td>
-                <Table.Td>
-                  <Badge color={STATUS_COLOR[m.status] ?? "gray"}>{m.status}</Badge>
-                </Table.Td>
-                <Table.Td>{m.last_sync_at ? formatDateTime(m.last_sync_at) : "never"}</Table.Td>
-                <Table.Td>
-                  <SyncErrorTag kind={m.last_sync_error_kind} detail={m.last_sync_error} />
-                </Table.Td>
-              </Table.Tr>
-            ))}
-            {d.mailboxes.length === 0 && (
+        <Table.ScrollContainer minWidth={600}>
+          <Table>
+            <Table.Thead>
               <Table.Tr>
-                <Table.Td colSpan={4}>
-                  <Text c="dimmed">No mailboxes connected.</Text>
-                </Table.Td>
+                <Table.Th>Mailbox</Table.Th>
+                <Table.Th>Status</Table.Th>
+                <Table.Th>Last sync</Table.Th>
+                <Table.Th>Error</Table.Th>
               </Table.Tr>
-            )}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {d.mailboxes.map((m) => (
+                <Table.Tr key={m.id}>
+                  <Table.Td>{m.google_email}</Table.Td>
+                  <Table.Td>
+                    <Badge color={STATUS_COLOR[m.status] ?? "gray"}>{m.status}</Badge>
+                  </Table.Td>
+                  <Table.Td>{m.last_sync_at ? formatDateTime(m.last_sync_at) : "never"}</Table.Td>
+                  <Table.Td>
+                    <SyncErrorTag kind={m.last_sync_error_kind} detail={m.last_sync_error} />
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+              {d.mailboxes.length === 0 && (
+                <Table.Tr>
+                  <Table.Td colSpan={4}>
+                    <Text c="dimmed">No mailboxes connected.</Text>
+                  </Table.Td>
+                </Table.Tr>
+              )}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       </Card>
     </Stack>
   );

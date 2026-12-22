@@ -31,13 +31,16 @@ import {
   IconLogout,
   IconMail,
   IconMessageReport,
+  IconMenu2,
   IconMessages,
   IconMoon,
   IconSparkles,
   IconSun,
   IconUsers,
+  IconX,
   type Icon,
 } from "@tabler/icons-react";
+import { useMediaQuery } from "@mantine/hooks";
 import { useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
@@ -194,27 +197,54 @@ function Shell({ user }: { user: User }) {
       // not persisted, the toggle still works for this page load
     }
   };
-  const navLabel = collapsed ? "Expand navigation" : "Collapse navigation";
+  // On a phone the navigation is a full-width menu that opens over the page and closes again
+  // after a choice; the icon rail is a desktop idea and is ignored there.
+  const isMobile = useMediaQuery("(max-width: 47.99em)") ?? false;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rail = collapsed && !isMobile;
+  const navLabel = isMobile
+    ? menuOpen
+      ? "Close menu"
+      : "Open menu"
+    : collapsed
+      ? "Expand navigation"
+      : "Collapse navigation";
 
   return (
     <AppShell
       header={{ height: 60 }}
-      navbar={{ width: collapsed ? 68 : 248, breakpoint: "sm" }}
-      padding="lg"
+      navbar={{ width: rail ? 68 : 248, breakpoint: "sm", collapsed: { mobile: !menuOpen } }}
+      padding={{ base: "sm", sm: "lg" }}
       styles={{
         main: { backgroundColor: "light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-9))" },
         navbar: { backgroundColor: "var(--mantine-color-body)" },
       }}
     >
       <AppShell.Header>
-        <Group h="100%" px="lg" justify="space-between">
-          <Group gap="sm">
-            <ActionIcon variant="default" size="lg" radius="md" aria-label={navLabel} onClick={toggleNav}>
-              {collapsed ? <IconLayoutSidebarLeftExpand size={18} /> : <IconLayoutSidebarLeftCollapse size={18} />}
+        <Group h="100%" px={{ base: "sm", sm: "lg" }} justify="space-between" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap">
+            <ActionIcon
+              variant="default"
+              size="lg"
+              radius="md"
+              aria-label={navLabel}
+              onClick={isMobile ? () => setMenuOpen((open) => !open) : toggleNav}
+            >
+              {isMobile ? (
+                menuOpen ? (
+                  <IconX size={18} />
+                ) : (
+                  <IconMenu2 size={18} />
+                )
+              ) : collapsed ? (
+                <IconLayoutSidebarLeftExpand size={18} />
+              ) : (
+                <IconLayoutSidebarLeftCollapse size={18} />
+              )}
             </ActionIcon>
             <Brand />
           </Group>
-          <Group gap="sm">
+          <Group gap="sm" wrap="nowrap">
             <SyncStatus />
             <Button
               component="a"
@@ -225,22 +255,36 @@ function Shell({ user }: { user: User }) {
               size="sm"
               radius="md"
               leftSection={<IconMessageReport size={16} />}
+              visibleFrom="sm"
             >
               Report bug
             </Button>
+            <ActionIcon
+              component="a"
+              href={FEEDBACK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="default"
+              size="lg"
+              radius="md"
+              aria-label="Report bug"
+              hiddenFrom="sm"
+            >
+              <IconMessageReport size={18} />
+            </ActionIcon>
             <ColorSchemeToggle />
             <UserMenu user={user} />
           </Group>
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p={collapsed ? "xs" : "md"}>
+      <AppShell.Navbar p={rail ? "xs" : "md"} style={{ overflowY: "auto" }}>
         {SECTIONS.map((section, index) => {
           const items = section.items.filter((i) => i.roles.includes(user.role));
           if (items.length === 0) return null;
           return (
             <Box key={section.title} mb="md">
-              {collapsed ? (
+              {rail ? (
                 index > 0 && <Divider mb="md" />
               ) : (
                 <Text size="xs" fw={700} c="dimmed" tt="uppercase" px="sm" mb={6} style={{ letterSpacing: 0.5 }}>
@@ -250,18 +294,19 @@ function Shell({ user }: { user: User }) {
               {items.map((item) => {
                 const isActive = active(item.to);
                 return (
-                  <Tooltip key={item.to} label={item.label} position="right" disabled={!collapsed}>
+                  <Tooltip key={item.to} label={item.label} position="right" disabled={!rail}>
                     <NavLink
                       component={Link}
                       to={item.to}
-                      label={collapsed ? undefined : item.label}
+                      onClick={() => setMenuOpen(false)}
+                      label={rail ? undefined : item.label}
                       aria-label={item.label}
                       leftSection={<item.icon size={19} stroke={1.7} />}
                       styles={{
                         root: {
                           borderRadius: "var(--mantine-radius-md)",
                           marginBottom: 2,
-                          ...(collapsed && { justifyContent: "center" }),
+                          ...(rail && { justifyContent: "center" }),
                           ...(isActive && {
                             backgroundColor:
                               "light-dark(var(--mantine-color-brand-0), color-mix(in srgb, var(--mantine-color-brand-6) 22%, transparent))",
@@ -269,7 +314,7 @@ function Shell({ user }: { user: User }) {
                           }),
                         },
                         label: isActive ? { fontWeight: 600 } : undefined,
-                        ...(collapsed && { section: { marginInlineEnd: 0 }, body: { display: "none" } }),
+                        ...(rail && { section: { marginInlineEnd: 0 }, body: { display: "none" } }),
                       }}
                     />
                   </Tooltip>
