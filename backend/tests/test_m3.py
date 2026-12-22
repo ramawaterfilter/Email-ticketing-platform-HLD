@@ -222,3 +222,36 @@ def test_pagination_cursor_walks_all_tickets(login, db):
     assert len(second["items"]) == 2
     ids = {t["id"] for t in first["items"]} | {t["id"] for t in second["items"]}
     assert len(ids) == 4  # no overlap between pages
+
+
+def test_list_filters_by_priority_received_date_and_executive(login, db):
+    from datetime import datetime, timezone
+
+    store = make_store(db)
+    mailbox = make_mailbox(db)
+    make_address(db, mailbox, store, "support@store.com", default=True)
+    agent = make_exec(db, "agent@example.com")
+    ms = lambda y, m, d: int(datetime(y, m, d, 10, tzinfo=timezone.utc).timestamp() * 1000)  # noqa: E731
+    do_ingest(db, mailbox, build_message("old", thread_id="old", subject="Old", internal_ms=ms(2026, 12, 1)))
+    do_ingest(db, mailbox, build_message("new", thread_id="new", subject="New", internal_ms=ms(2026, 12, 20)))
+    old, new = (db.query(Ticket).filter_by(subject=s).one() for s in ("Old", "New"))
+    new.priority = "high"
+    old.assignee_id = agent.id
+    new.assignee_id = None
+    db.commit()
+
+    admin = login(BOSS)
+    subjects = lambda qs: [t["subject"] for t in admin.get(f"/api/v1/tickets?{qs}").json()["items"]]  # noqa: E731
+
+    # The received time is the mail's own date, not the moment it was imported.
+    item = next(t for t in admin.get("/api/v1/tickets").json()["items"] if t["subject"] == "Old")
+    assert item["received_at"].startswith("2026-12-01T10:00")
+
+    assert subjects("priority=high,urgent") == ["New"]
+    assert subjects("priority=normal") == ["Old"]
+    assert admin.get("/api/v1/tickets?priority=bogus").status_code == 400
+    assert subjects("received_from=2026-12-10T00:00:00Z") == ["New"]
+    assert subjects("received_to=2026-12-10T00:00:00Z") == ["Old"]
+    assert subjects("received_from=2026-12-01T00:00:00Z&received_to=2026-12-02T00:00:00Z") == ["Old"]
+    assert subjects(f"assignee_id={agent.id}") == ["Old"]
+

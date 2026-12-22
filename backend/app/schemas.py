@@ -210,6 +210,7 @@ class TicketListItem(Out):
     awaiting_reply_since: datetime | None
     reply_due_at: datetime | None
     last_customer_message_at: datetime | None
+    received_at: datetime  # latest customer mail, or when the ticket was created if there is none
     updated_at: datetime
 
 

@@ -7,11 +7,13 @@ import {
   Box,
   Button,
   Center,
+  Divider,
   Group,
   Loader,
   Menu,
   NavLink,
   Text,
+  Tooltip,
   useComputedColorScheme,
   useMantineColorScheme,
 } from "@mantine/core";
@@ -24,6 +26,8 @@ import {
   IconReportAnalytics,
   IconInbox,
   IconLayoutKanban,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconLogout,
   IconMail,
   IconMessageReport,
@@ -34,6 +38,7 @@ import {
   IconUsers,
   type Icon,
 } from "@tabler/icons-react";
+import { useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 import { api, ApiError, useMe, type User } from "./api";
@@ -58,14 +63,24 @@ type Role = User["role"];
 type NavItem = { to: string; label: string; icon: Icon; roles: Role[] };
 type NavSection = { title: string; items: NavItem[] };
 
-// Feedback goes to the desk's maintainer. Everyone here signs in with Google, so open a Gmail
+// Bug reports go to the desk's maintainer. Everyone here signs in with Google, so open a Gmail
 // draft in a new tab rather than a mailto: link, which needs a desktop mail app to be set up.
 const FEEDBACK_EMAIL = "nicepal.m@ramawaterfilter.com";
-const FEEDBACK_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(FEEDBACK_EMAIL)}&su=${encodeURIComponent("Phoenix Gravity feedback")}`;
+const FEEDBACK_URL = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(FEEDBACK_EMAIL)}&su=${encodeURIComponent("Phoenix Gravity bug report")}`;
 
 const ALL: Role[] = ["admin", "manager", "executive"];
 const STAFF: Role[] = ["admin", "manager"];
 const ADMIN: Role[] = ["admin"];
+
+const NAV_COLLAPSED_KEY = "desk.nav.collapsed";
+
+function readNavCollapsed(): boolean {
+  try {
+    return localStorage.getItem(NAV_COLLAPSED_KEY) === "1";
+  } catch {
+    return false; // storage blocked (private mode, strict settings)
+  }
+}
 
 const SECTIONS: NavSection[] = [
   {
@@ -168,11 +183,22 @@ function UserMenu({ user }: { user: User }) {
 function Shell({ user }: { user: User }) {
   const { pathname } = useLocation();
   const active = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
+  const [collapsed, setCollapsed] = useState(readNavCollapsed);
+  const toggleNav = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem(NAV_COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // not persisted, the toggle still works for this page load
+    }
+  };
+  const navLabel = collapsed ? "Expand navigation" : "Collapse navigation";
 
   return (
     <AppShell
       header={{ height: 60 }}
-      navbar={{ width: 248, breakpoint: "sm" }}
+      navbar={{ width: collapsed ? 68 : 248, breakpoint: "sm" }}
       padding="lg"
       styles={{
         main: { backgroundColor: "light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-9))" },
@@ -181,7 +207,12 @@ function Shell({ user }: { user: User }) {
     >
       <AppShell.Header>
         <Group h="100%" px="lg" justify="space-between">
-          <Brand />
+          <Group gap="sm">
+            <ActionIcon variant="default" size="lg" radius="md" aria-label={navLabel} onClick={toggleNav}>
+              {collapsed ? <IconLayoutSidebarLeftExpand size={18} /> : <IconLayoutSidebarLeftCollapse size={18} />}
+            </ActionIcon>
+            <Brand />
+          </Group>
           <Group gap="sm">
             <Button
               component="a"
@@ -193,7 +224,7 @@ function Shell({ user }: { user: User }) {
               radius="md"
               leftSection={<IconMessageReport size={16} />}
             >
-              Feedback
+              Report bug
             </Button>
             <ColorSchemeToggle />
             <UserMenu user={user} />
@@ -201,37 +232,45 @@ function Shell({ user }: { user: User }) {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="md">
-        {SECTIONS.map((section) => {
+      <AppShell.Navbar p={collapsed ? "xs" : "md"}>
+        {SECTIONS.map((section, index) => {
           const items = section.items.filter((i) => i.roles.includes(user.role));
           if (items.length === 0) return null;
           return (
             <Box key={section.title} mb="md">
-              <Text size="xs" fw={700} c="dimmed" tt="uppercase" px="sm" mb={6} style={{ letterSpacing: 0.5 }}>
-                {section.title}
-              </Text>
+              {collapsed ? (
+                index > 0 && <Divider mb="md" />
+              ) : (
+                <Text size="xs" fw={700} c="dimmed" tt="uppercase" px="sm" mb={6} style={{ letterSpacing: 0.5 }}>
+                  {section.title}
+                </Text>
+              )}
               {items.map((item) => {
                 const isActive = active(item.to);
                 return (
-                  <NavLink
-                    key={item.to}
-                    component={Link}
-                    to={item.to}
-                    label={item.label}
-                    leftSection={<item.icon size={19} stroke={1.7} />}
-                    styles={{
-                      root: {
-                        borderRadius: "var(--mantine-radius-md)",
-                        marginBottom: 2,
-                        ...(isActive && {
-                          backgroundColor:
-                            "light-dark(var(--mantine-color-brand-0), color-mix(in srgb, var(--mantine-color-brand-6) 22%, transparent))",
-                          color: "light-dark(var(--mantine-color-brand-8), var(--mantine-color-brand-2))",
-                        }),
-                      },
-                      label: isActive ? { fontWeight: 600 } : undefined,
-                    }}
-                  />
+                  <Tooltip key={item.to} label={item.label} position="right" disabled={!collapsed}>
+                    <NavLink
+                      component={Link}
+                      to={item.to}
+                      label={collapsed ? undefined : item.label}
+                      aria-label={item.label}
+                      leftSection={<item.icon size={19} stroke={1.7} />}
+                      styles={{
+                        root: {
+                          borderRadius: "var(--mantine-radius-md)",
+                          marginBottom: 2,
+                          ...(collapsed && { justifyContent: "center" }),
+                          ...(isActive && {
+                            backgroundColor:
+                              "light-dark(var(--mantine-color-brand-0), color-mix(in srgb, var(--mantine-color-brand-6) 22%, transparent))",
+                            color: "light-dark(var(--mantine-color-brand-8), var(--mantine-color-brand-2))",
+                          }),
+                        },
+                        label: isActive ? { fontWeight: 600 } : undefined,
+                        ...(collapsed && { section: { marginInlineEnd: 0 }, body: { display: "none" } }),
+                      }}
+                    />
+                  </Tooltip>
                 );
               })}
             </Box>
