@@ -127,6 +127,13 @@ function MailboxCard({ id }: { id: number }) {
               Turn on syncing
             </Button>
           )}
+          {m.status === "error" && (
+            // Sync stopped on an error. Trying again keeps the sync position; if Google really
+            // withdrew access it stops again within a minute and the account must be reconnected.
+            <Button size="xs" loading={activate.isPending} onClick={() => activate.mutate({ status: "active" })}>
+              Try syncing again
+            </Button>
+          )}
           {m.status === "active" && (
             <>
               <Button

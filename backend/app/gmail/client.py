@@ -11,7 +11,18 @@ DESK_LABEL = "Desk/Ticketed"
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
 # Gmail reports a quota hit as 403 with one of these reasons (or as 429). The token is still fine.
-RATE_LIMIT_REASONS = ("rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded", "quotaExceeded")
+# Google has two error formats: the older one lists these under error.errors[].reason, the newer one
+# uses error.details[].reason in upper snake case and error.status "RESOURCE_EXHAUSTED".
+RATE_LIMIT_REASONS = (
+    "rateLimitExceeded",
+    "userRateLimitExceeded",
+    "dailyLimitExceeded",
+    "quotaExceeded",
+    "RATE_LIMIT_EXCEEDED",
+    "RESOURCE_EXHAUSTED",
+)
+# Plain-text signs of a quota hit, for messages that carry no machine-readable reason.
+RATE_LIMIT_PHRASES = ("quota exceeded", "rate limit")
 
 SyncErrorKind = Literal["rate_limited", "access_revoked", "sync_error"]
 
@@ -35,10 +46,13 @@ def is_rate_limit(status: int, content: bytes | str | None) -> bool:
     if status != 403:
         return False
     try:
-        errors = json.loads(content or b"")["error"]["errors"]
-        return any(e.get("reason") in RATE_LIMIT_REASONS for e in errors)
+        error = json.loads(content or b"")["error"]
+        reasons = {error.get("status")}
+        reasons |= {e.get("reason") for e in (error.get("errors") or []) + (error.get("details") or [])}
+        message = str(error.get("message") or "").lower()
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
+    return bool(reasons & set(RATE_LIMIT_REASONS)) or any(p in message for p in RATE_LIMIT_PHRASES)
 
 
 def sync_error_kind(text: str | None) -> SyncErrorKind | None:
@@ -49,7 +63,12 @@ def sync_error_kind(text: str | None) -> SyncErrorKind | None:
     """
     if not text:
         return None
-    if text.startswith("rate limited") or any(reason in text for reason in RATE_LIMIT_REASONS):
+    lowered = text.lower()
+    if (
+        text.startswith("rate limited")
+        or any(reason in text for reason in RATE_LIMIT_REASONS)
+        or any(phrase in lowered for phrase in RATE_LIMIT_PHRASES)
+    ):
         return "rate_limited"
     if text.startswith("access revoked"):
         return "access_revoked"

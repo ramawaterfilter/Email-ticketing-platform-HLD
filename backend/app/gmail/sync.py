@@ -131,6 +131,7 @@ def backfill_mailbox(db: Session, mailbox: Mailbox, client: GmailClient, limit: 
         _finish(db, run, "ok")
     except AuthRevoked as exc:
         mailbox.status = "error"
+        mailbox.last_sync_error = f"access revoked: {exc}"  # so the page shows why it stopped
         _finish(db, run, "error", str(exc))
     except Exception as exc:  # noqa: BLE001
         _finish(db, run, "error", str(exc))
@@ -160,6 +161,7 @@ def reconcile_mailbox(db: Session, mailbox: Mailbox, client: GmailClient) -> Syn
         _finish(db, run, "ok")
     except AuthRevoked as exc:
         mailbox.status = "error"
+        mailbox.last_sync_error = f"access revoked: {exc}"  # so the page shows why it stopped
         _finish(db, run, "error", str(exc))
     except Exception as exc:  # noqa: BLE001
         _finish(db, run, "error", str(exc))
