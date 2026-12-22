@@ -1,8 +1,9 @@
-import { Badge, Button, Group, Loader, SegmentedControl, Stack, Table, Tabs, Text, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Badge, Group, Loader, SegmentedControl, Stack, Table, Tabs, Text, TextInput, Title } from "@mantine/core";
+import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { type TicketListItem, useTickets } from "../api";
+import { TICKETS_PER_PAGE, type TicketListItem, useTickets } from "../api";
 
 const TABS = [
   { value: "mine", label: "Mine", query: "view=mine&queue=customer" },
@@ -47,8 +48,19 @@ export default function Inbox() {
   let query = active.query;
   if (search.trim()) query += `&q=${encodeURIComponent(search.trim())}`;
   if (sla !== "all") query += `&sla=${sla}`;
-  const tickets = useTickets(query);
-  const items = tickets.data?.pages.flatMap((p) => p.items) ?? [];
+  // Paging is by cursor: `trail` holds the cursor of every page after the first that was opened,
+  // so the last entry is the current page and Previous just drops it. A new tab, filter or
+  // search is a different query, which starts again from page 1.
+  const [pager, setPager] = useState<{ query: string; trail: string[] }>({ query, trail: [] });
+  const trail = pager.query === query ? pager.trail : [];
+  const tickets = useTickets(query, trail.at(-1) ?? null);
+  const items = tickets.data?.items ?? [];
+  const nextCursor = tickets.isPlaceholderData ? null : (tickets.data?.next_cursor ?? null);
+  const goTo = (next: string[]) => {
+    setPager({ query, trail: next });
+    window.scrollTo({ top: 0 });
+  };
+  const first = trail.length * TICKETS_PER_PAGE + 1;
 
   return (
     <Stack>
@@ -108,18 +120,32 @@ export default function Inbox() {
           </Table.Tbody>
         </Table>
       )}
-      {items.length > 0 && (
-        <Stack gap="xs" align="center">
-          <Text size="xs" c="dimmed">
-            Showing {items.length} {items.length === 1 ? "ticket" : "tickets"}
-            {tickets.hasNextPage ? "" : " (that is all of them)"}
+      {(items.length > 0 || trail.length > 0) && (
+        <Group justify="center" gap="sm">
+          <ActionIcon
+            variant="default"
+            size="lg"
+            aria-label="Previous page"
+            disabled={trail.length === 0}
+            onClick={() => goTo(trail.slice(0, -1))}
+          >
+            <IconChevronLeft size={18} />
+          </ActionIcon>
+          <Text size="sm" c="dimmed">
+            Page {trail.length + 1}
+            {items.length > 0 && ` · tickets ${first} to ${first + items.length - 1}`}
           </Text>
-          {tickets.hasNextPage && (
-            <Button variant="default" loading={tickets.isFetchingNextPage} onClick={() => tickets.fetchNextPage()}>
-              Load more
-            </Button>
-          )}
-        </Stack>
+          <ActionIcon
+            variant="default"
+            size="lg"
+            aria-label="Next page"
+            disabled={!nextCursor}
+            loading={tickets.isPlaceholderData}
+            onClick={() => nextCursor && goTo([...trail, nextCursor])}
+          >
+            <IconChevronRight size={18} />
+          </ActionIcon>
+        </Group>
       )}
     </Stack>
   );

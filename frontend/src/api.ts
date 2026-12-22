@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { components } from "./api-schema"; // generated from the backend: npm run gen:api
 
 export type User = components["schemas"]["UserOut"];
@@ -59,15 +59,14 @@ export const useMailbox = (id: number) =>
     refetchInterval: (q) => (q.state.data?.status === "active" && q.state.data.backfilled_at === null ? 5000 : false),
   });
 
-// The API returns 50 tickets a page plus next_cursor; each further page is fetched on demand.
-export const useTickets = (query: string) =>
-  useInfiniteQuery({
-    queryKey: ["tickets", query],
-    queryFn: ({ pageParam }) =>
-      api<TicketList>(`/tickets?${query}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor ?? undefined, // undefined = no more pages
-    refetchInterval: 20000, // the inbox keeps itself fresh (every page already loaded)
+// The API returns 50 tickets a page plus next_cursor, the cursor that fetches the page after it.
+export const TICKETS_PER_PAGE = 50;
+export const useTickets = (query: string, cursor: string | null) =>
+  useQuery({
+    queryKey: ["tickets", query, cursor],
+    queryFn: () => api<TicketList>(`/tickets?${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
+    placeholderData: keepPreviousData, // keep the current page on screen while the next one loads
+    refetchInterval: 20000, // the inbox keeps itself fresh
   });
 export const useTicket = (id: number) =>
   useQuery({
