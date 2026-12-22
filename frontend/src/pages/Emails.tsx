@@ -53,7 +53,9 @@ function MailboxCard({ id }: { id: number }) {
   const mailbox = useMailbox(id);
   const stores = useStores();
   const queryClient = useQueryClient();
-  const [backfillDays, setBackfillDays] = useState(15);
+  // Kept exactly as typed (it may be empty mid-edit); `days` is the usable 1-90 value.
+  const [backfillDays, setBackfillDays] = useState<number | string>(15);
+  const days = Math.min(90, Math.max(1, Math.round(Number(backfillDays)) || 15));
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["mailbox", id] });
     queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
@@ -113,7 +115,9 @@ function MailboxCard({ id }: { id: number }) {
               min={1}
               max={90}
               value={backfillDays}
-              onChange={(v) => setBackfillDays(Number(v) || 15)}
+              onChange={setBackfillDays}
+              allowDecimal={false}
+              allowNegative={false}
               label="Import last N days"
             />
           )}
@@ -122,7 +126,7 @@ function MailboxCard({ id }: { id: number }) {
               size="xs"
               disabled={defaultUnmapped}
               loading={activate.isPending}
-              onClick={() => activate.mutate({ status: "active", backfill_days: backfillDays })}
+              onClick={() => activate.mutate({ status: "active", backfill_days: days })}
             >
               Turn on syncing
             </Button>
@@ -141,7 +145,7 @@ function MailboxCard({ id }: { id: number }) {
                 variant="default"
                 disabled={importing}
                 loading={importOlder.isPending}
-                onClick={() => importOlder.mutate(backfillDays)}
+                onClick={() => importOlder.mutate(days)}
               >
                 Import older mail
               </Button>
