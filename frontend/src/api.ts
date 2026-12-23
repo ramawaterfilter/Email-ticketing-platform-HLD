@@ -101,6 +101,7 @@ export const useThreadSummary = (ticketId: number, version: string) =>
   useQuery({
     queryKey: ["thread-summary", ticketId, version],
     queryFn: () => api<ThreadSummary | null>(`/tickets/${ticketId}/summary`, "POST"),
+    placeholderData: keepPreviousData, // the old summary stays on screen while the new one is written
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false, // each try is a paid AI call; the card has its own button
