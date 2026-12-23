@@ -24,6 +24,7 @@ from ..schemas import (
     RatingIn,
     ReplyIn,
     SuggestionOut,
+    TicketAccount,
     TicketDetail,
     TicketList,
     TicketListItem,
@@ -72,6 +73,7 @@ def _item(t: Ticket) -> TicketListItem:
         assignee_name=(t.assignee.name or t.assignee.email) if t.assignee else None,
         customer_email=t.customer.email,
         customer_name=t.customer.name,
+        account_email=t.mailbox.google_email,
         tags=list(t.tags or []),
         delivery_failed=t.delivery_failed,
         breached=bool(t.reply_breached_at or t.resolution_breached_at),
@@ -100,6 +102,18 @@ def _decode_cursor(cursor: str) -> tuple[datetime, int]:
         raise ApiError(400, "bad_cursor", "Invalid pagination cursor") from exc
 
 
+@router.get("/ticket-accounts", response_model=list[TicketAccount])
+def list_ticket_accounts(db: Session = Depends(get_db), user: AppUser = Depends(current_user)):
+    """Email accounts to filter tickets by. Open to every signed-in user (GET /mailboxes is admin
+    only), so it carries just the address. An executive limited to some stores only gets the
+    accounts that have tickets they can see."""
+    query = select(Mailbox).order_by(Mailbox.google_email)
+    scope = _store_scope(user)
+    if scope is not None:
+        query = query.where(Mailbox.id.in_(select(Ticket.mailbox_id).where(scope)))
+    return db.scalars(query).all()
+
+
 @router.get("/tickets", response_model=TicketList)
 def list_tickets(
     db: Session = Depends(get_db),
@@ -109,6 +123,7 @@ def list_tickets(
     status: str | None = None,
     store_id: int | None = None,
     assignee_id: int | None = None,
+    mailbox_id: int | None = Query(None, description="Only tickets that came in through this email account"),
     sla: str | None = Query(None, pattern="^(due_soon|breached)$"),
     priority: str | None = Query(None, description="One or more of low,normal,high,urgent, comma-separated"),
     received_from: datetime | None = Query(None, description="Received at or after this instant"),
@@ -133,6 +148,8 @@ def list_tickets(
         query = query.where(Ticket.store_id == store_id)
     if assignee_id:
         query = query.where(Ticket.assignee_id == assignee_id)
+    if mailbox_id is not None:
+        query = query.where(Ticket.mailbox_id == mailbox_id)
     if priority:
         wanted = {p.strip() for p in priority.split(",") if p.strip()}
         if not wanted <= PRIORITIES:

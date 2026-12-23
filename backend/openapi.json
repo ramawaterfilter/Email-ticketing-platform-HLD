@@ -1276,6 +1276,32 @@
         }
       }
     },
+    "/api/v1/ticket-accounts": {
+      "get": {
+        "tags": [
+          "tickets"
+        ],
+        "summary": "List Ticket Accounts",
+        "description": "Email accounts to filter tickets by. Open to every signed-in user (GET /mailboxes is admin\nonly), so it carries just the address. An executive limited to some stores only gets the\naccounts that have tickets they can see.",
+        "operationId": "list_ticket_accounts_api_v1_ticket_accounts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TicketAccount"
+                  },
+                  "type": "array",
+                  "title": "Response List Ticket Accounts Api V1 Ticket Accounts Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tickets": {
       "get": {
         "tags": [
@@ -1353,6 +1379,24 @@
               ],
               "title": "Assignee Id"
             }
+          },
+          {
+            "name": "mailbox_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only tickets that came in through this email account",
+              "title": "Mailbox Id"
+            },
+            "description": "Only tickets that came in through this email account"
           },
           {
             "name": "sla",
@@ -4761,6 +4805,25 @@
         "title": "SyncStatus",
         "description": "One line for the header: how fresh the inbox is across every connected account."
       },
+      "TicketAccount": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "google_email": {
+            "type": "string",
+            "title": "Google Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "google_email"
+        ],
+        "title": "TicketAccount",
+        "description": "A connected email account, as an option for the ticket list's account filter."
+      },
       "TicketDetail": {
         "properties": {
           "id": {
@@ -4824,6 +4887,10 @@
           "customer_name": {
             "type": "string",
             "title": "Customer Name"
+          },
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
           },
           "tags": {
             "items": {
@@ -4958,6 +5025,7 @@
           "assignee_name",
           "customer_email",
           "customer_name",
+          "account_email",
           "tags",
           "delivery_failed",
           "breached",
@@ -5069,6 +5137,10 @@
             "type": "string",
             "title": "Customer Name"
           },
+          "account_email": {
+            "type": "string",
+            "title": "Account Email"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -5145,6 +5217,7 @@
           "assignee_name",
           "customer_email",
           "customer_name",
+          "account_email",
           "tags",
           "delivery_failed",
           "breached",

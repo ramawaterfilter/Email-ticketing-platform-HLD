@@ -514,6 +514,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ticket-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Ticket Accounts
+         * @description Email accounts to filter tickets by. Open to every signed-in user (GET /mailboxes is admin
+         *     only), so it carries just the address. An executive limited to some stores only gets the
+         *     accounts that have tickets they can see.
+         */
+        get: operations["list_ticket_accounts_api_v1_ticket_accounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets": {
         parameters: {
             query?: never;
@@ -1563,6 +1585,16 @@ export interface components {
             /** Accounts */
             accounts: number;
         };
+        /**
+         * TicketAccount
+         * @description A connected email account, as an option for the ticket list's account filter.
+         */
+        TicketAccount: {
+            /** Id */
+            id: number;
+            /** Google Email */
+            google_email: string;
+        };
         /** TicketDetail */
         TicketDetail: {
             /** Id */
@@ -1589,6 +1621,8 @@ export interface components {
             customer_email: string;
             /** Customer Name */
             customer_name: string;
+            /** Account Email */
+            account_email: string;
             /** Tags */
             tags: string[];
             /** Delivery Failed */
@@ -1664,6 +1698,8 @@ export interface components {
             customer_email: string;
             /** Customer Name */
             customer_name: string;
+            /** Account Email */
+            account_email: string;
             /** Tags */
             tags: string[];
             /** Delivery Failed */
@@ -2821,6 +2857,26 @@ export interface operations {
             };
         };
     };
+    list_ticket_accounts_api_v1_ticket_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketAccount"][];
+                };
+            };
+        };
+    };
     list_tickets_api_v1_tickets_get: {
         parameters: {
             query?: {
@@ -2829,6 +2885,8 @@ export interface operations {
                 status?: string | null;
                 store_id?: number | null;
                 assignee_id?: number | null;
+                /** @description Only tickets that came in through this email account */
+                mailbox_id?: number | null;
                 sla?: string | null;
                 /** @description One or more of low,normal,high,urgent, comma-separated */
                 priority?: string | null;

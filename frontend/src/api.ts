@@ -8,6 +8,7 @@ export type MailboxDetail = components["schemas"]["MailboxDetail"];
 export type SupportAddress = components["schemas"]["SupportAddressOut"];
 export type TicketListItem = components["schemas"]["TicketListItem"];
 export type TicketList = components["schemas"]["TicketList"];
+export type TicketAccount = components["schemas"]["TicketAccount"];
 export type TicketDetail = components["schemas"]["TicketDetail"];
 export type TicketMessage = components["schemas"]["MessageOut"];
 export type TicketEvent = components["schemas"]["EventOut"];
@@ -49,6 +50,8 @@ export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api<User>
 export const useStores = () => useQuery({ queryKey: ["stores"], queryFn: () => api<Store[]>("/stores") });
 export const useUsers = (enabled = true) =>
   useQuery({ queryKey: ["users"], queryFn: () => api<User[]>("/users"), enabled });
+export const useTicketAccounts = () =>
+  useQuery({ queryKey: ["ticket-accounts"], queryFn: () => api<TicketAccount[]>("/ticket-accounts") });
 export const useMailboxes = () =>
   useQuery({ queryKey: ["mailboxes"], queryFn: () => api<Mailbox[]>("/mailboxes") });
 export const useMailbox = (id: number) =>

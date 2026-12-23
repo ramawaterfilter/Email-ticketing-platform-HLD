@@ -181,6 +181,7 @@ class Ticket(Base):
     # Read-only convenience joins (small tables); no schema impact.
     store: Mapped[Store] = relationship(lazy="joined")
     customer: Mapped[Customer] = relationship(lazy="joined")
+    mailbox: Mapped[Mailbox] = relationship(lazy="joined")
     assignee: Mapped["AppUser | None"] = relationship(foreign_keys=[assignee_id], lazy="joined")
 
 
