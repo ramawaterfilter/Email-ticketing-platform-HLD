@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]  # repo root, where .env lives
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     bootstrap_admin_email: str = ""  # becomes the first admin on first sign-in
 
     token_key: str = ""  # Fernet key (DESK_TOKEN_KEY) that encrypts stored Gmail refresh tokens
+    import_per_minute: int = Field(100, ge=1, le=500)  # older mail imported per account per minute
     reconcile_window_days: int = 14  # how far back the nightly safety-net check looks
 
     anthropic_api_key: str = ""  # DESK_ANTHROPIC_API_KEY; enables LLM reply suggestions

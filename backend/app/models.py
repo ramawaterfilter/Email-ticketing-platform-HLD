@@ -113,9 +113,12 @@ class SupportAddress(Base):
     """One address customers write to. The address decides the store (LLD 4.0)."""
 
     __tablename__ = "support_address"
+    # Per mailbox: two accounts can share an address, for example one's own address that the
+    # other may also send as.
+    __table_args__ = (UniqueConstraint("mailbox_id", "address", name="support_address_mailbox_address_uq"),)
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    address: Mapped[str] = mapped_column(CITEXT, unique=True)
+    address: Mapped[str] = mapped_column(CITEXT)
     mailbox_id: Mapped[int] = mapped_column(ForeignKey("mailbox.id", ondelete="CASCADE"), index=True)
     store_id: Mapped[int | None] = mapped_column(ForeignKey("store.id", ondelete="RESTRICT"))
     is_default: Mapped[bool] = mapped_column(default=False, server_default="false")  # used when no address matches

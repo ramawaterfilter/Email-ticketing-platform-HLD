@@ -62,7 +62,11 @@ def list_mailboxes(db: Session = Depends(get_db)):
 def connect(request: Request):
     flow = _flow()
     state = secrets.token_urlsafe(24)
-    url, _ = flow.authorization_url(access_type="offline", prompt="consent", include_granted_scopes="true", state=state)
+    # select_account: always ask which account. Otherwise Google may silently reuse the one already
+    # signed in, and "add a second account" reconnects the first.
+    url, _ = flow.authorization_url(
+        access_type="offline", prompt="select_account consent", include_granted_scopes="true", state=state
+    )
     request.session["mailbox_oauth_state"] = state
     # Carry the PKCE verifier to the callback, which builds a fresh Flow object.
     request.session["mailbox_code_verifier"] = flow.code_verifier
@@ -257,16 +261,23 @@ def oauth_callback(request: Request, db: Session = Depends(get_db)):
 
     profile = client.profile_get()
     email = profile["emailAddress"].lower()
-    mailbox = db.scalar(select(Mailbox).where(Mailbox.google_email == email)) or Mailbox(google_email=email)
+    mailbox = db.scalar(select(Mailbox).where(Mailbox.google_email == email))
+    is_new = mailbox is None
+    if is_new:
+        mailbox = Mailbox(google_email=email, status="pending")
+    elif mailbox.status == "error":
+        # Reconnecting is the cure for "error". An active account just stays active.
+        mailbox.status = "active"
+        mailbox.last_sync_error = None
     mailbox.refresh_token_enc = encrypt(flow.credentials.refresh_token)
-    mailbox.status = "pending"
     mailbox.desk_label_id = client.label_ensure(DESK_LABEL)
-    mailbox.last_history_id = str(profile["historyId"])
+    if mailbox.last_history_id is None:  # keep an existing cursor, or the mail since it would be jumped over
+        mailbox.last_history_id = str(profile["historyId"])
     db.add(mailbox)
     db.flush()
     _sync_addresses(db, mailbox, client)
     db.commit()
-    return RedirectResponse("/admin/emails")
+    return RedirectResponse(f"/admin/emails?connected={mailbox.id}&new={int(is_new)}")
 
 
 def _client_from_credentials(credentials):

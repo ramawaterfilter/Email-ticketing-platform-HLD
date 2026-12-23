@@ -140,6 +140,7 @@ class RealGmailClient:
                     startHistoryId=start_history_id,
                     historyTypes=["messageAdded"],
                     pageToken=page,
+                    maxResults=500,
                 )
             )
             for h in res.get("history", []):
@@ -154,7 +155,8 @@ class RealGmailClient:
         while True:
             res = self._run(
                 self._svc.users().messages().list(
-                    userId=self._uid, q=query, pageToken=page, includeSpamTrash="in:spam" in query
+                    userId=self._uid, q=query, pageToken=page, includeSpamTrash="in:spam" in query,
+                    maxResults=500,  # the most Gmail allows; its default of 100 costs five times the calls
                 )
             )
             ids.extend(m["id"] for m in res.get("messages", []))

@@ -14,6 +14,7 @@ import {
 } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { api, type MailboxDetail, type SupportAddress, useMailbox, useMailboxes, useStores } from "../api";
 import SyncErrorTag from "../SyncErrorTag";
@@ -26,8 +27,14 @@ const STATUS_COLOR: Record<string, string> = {
   disabled: "gray",
 };
 
+const MAX_IMPORT_DAYS = 365; // the API's limit
+
 export default function Emails() {
   const mailboxes = useMailboxes();
+  // Set by the server when Google sends the admin back here after connecting an account.
+  const [params, setParams] = useSearchParams();
+  const connected = mailboxes.data?.find((m) => String(m.id) === params.get("connected"));
+  const isNew = params.get("new") === "1";
 
   return (
     <Stack>
@@ -38,8 +45,16 @@ export default function Emails() {
         </Button>
       </Group>
       <Text c="dimmed" size="sm">
-        Each address below must be assigned to a store. Tickets take their store from the address the email arrived on.
+        You can connect as many accounts as you need, one at a time. Each address below must be assigned to a store.
+        Tickets take their store from the address the email arrived on.
       </Text>
+      {connected && (
+        <Alert color={isNew ? "green" : "blue"} withCloseButton onClose={() => setParams({}, { replace: true })}>
+          {isNew
+            ? `${connected.google_email} is connected. Assign its address to a store below, then turn on syncing.`
+            : `${connected.google_email} was already connected; its sign-in is renewed. To add another account, press Connect email account and choose a different one.`}
+        </Alert>
+      )}
       {mailboxes.isError && <Alert color="red">Could not load email accounts.</Alert>}
       {mailboxes.data?.length === 0 && (
         <Alert color="blue">No email accounts connected yet. Connect one to start receiving tickets.</Alert>
@@ -108,7 +123,7 @@ function MailboxCard({ id }: { id: number }) {
   const defaultUnmapped = m.addresses.some((a) => a.is_default && a.store_id === null);
   const importing = m.status === "active" && m.backfilled_at === null;
   const shownDays = typedDays ?? m.backfill_days;
-  const days = Math.min(90, Math.max(1, Math.round(Number(shownDays)) || m.backfill_days)); // usable 1-90 value
+  const days = Math.min(MAX_IMPORT_DAYS, Math.max(1, Math.round(Number(shownDays)) || m.backfill_days)); // usable value
 
   return (
     <Stack gap="xs" p="md" style={{ border: "1px solid var(--mantine-color-gray-3)", borderRadius: 8 }}>
@@ -123,7 +138,7 @@ function MailboxCard({ id }: { id: number }) {
               size="xs"
               w={150}
               min={1}
-              max={90}
+              max={MAX_IMPORT_DAYS}
               value={shownDays}
               onChange={setTypedDays}
               allowDecimal={false}
@@ -151,6 +166,11 @@ function MailboxCard({ id }: { id: number }) {
               onClick={() => activate.mutate({ status: "active", backfill_days: days })}
             >
               Turn on syncing
+            </Button>
+          )}
+          {m.status === "disabled" && (
+            <Button size="xs" loading={activate.isPending} onClick={() => activate.mutate({ status: "active" })}>
+              Resume syncing
             </Button>
           )}
           {m.status === "error" && (
@@ -197,6 +217,11 @@ function MailboxCard({ id }: { id: number }) {
       {defaultUnmapped && m.status === "pending" && (
         <Alert color="yellow" p="xs">
           Assign the default address to a store before turning on syncing.
+        </Alert>
+      )}
+      {!defaultUnmapped && m.status === "pending" && (
+        <Alert color="yellow" p="xs">
+          No mail is fetched from this account yet. Press Turn on syncing to start.
         </Alert>
       )}
       {activate.isError && <Alert color="red" p="xs">{activate.error.message}</Alert>}
