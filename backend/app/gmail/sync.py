@@ -141,7 +141,8 @@ def sync_mailbox(db: Session, mailbox: Mailbox, client: GmailClient) -> SyncRun:
 
 # Messages imported per worker tick. Small enough that a tick stays short (the worker syncs fresh
 # mail once a minute) and well under Gmail's per-minute quota; a big import just takes more ticks.
-BACKFILL_PER_TICK = 100
+# DESK_IMPORT_PER_MINUTE changes it.
+BACKFILL_PER_TICK = settings.import_per_minute
 
 
 def backfill_mailbox(db: Session, mailbox: Mailbox, client: GmailClient, limit: int = BACKFILL_PER_TICK) -> SyncRun:

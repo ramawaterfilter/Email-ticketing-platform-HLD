@@ -144,11 +144,11 @@ class SyncStatus(Out):
 
 class MailboxPatch(In):
     status: Literal["active", "disabled"] | None = None
-    backfill_days: int | None = Field(None, ge=1, le=90)
+    backfill_days: int | None = Field(None, ge=1, le=365)
 
 
 class MailboxImport(In):
-    days: int = Field(ge=1, le=90)
+    days: int = Field(ge=1, le=365)
 
 
 class MailboxDelete(In):

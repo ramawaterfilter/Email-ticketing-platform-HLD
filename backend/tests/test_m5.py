@@ -106,7 +106,7 @@ def test_import_older_mail_requeues_the_backfill_without_duplicates(login, db):
     admin = login("boss@example.com")
     r = admin.post(f"/api/v1/mailboxes/{mailbox.id}/import", json={"days": 60})
     assert r.status_code == 200 and r.json()["backfill_days"] == 60 and r.json()["backfilled_at"] is None
-    assert admin.post(f"/api/v1/mailboxes/{mailbox.id}/import", json={"days": 91}).status_code == 422
+    assert admin.post(f"/api/v1/mailboxes/{mailbox.id}/import", json={"days": 366}).status_code == 422
 
     run_sync_once(factory=lambda m: gmail)  # the worker's next tick runs the queued import
     db.expire_all()
@@ -227,3 +227,61 @@ def test_sync_status_reports_the_worst_account(login, db):
     assert state(last_sync_error="rate limited: Quota exceeded") == "rate_limited"
     assert state(status="error") == "error"
 
+
+# ---- connecting several accounts ----
+
+
+@pytest.fixture
+def connect(login, monkeypatch):
+    """Walk through the Google sign-in for one account, with Google itself faked."""
+    from types import SimpleNamespace
+
+    import app.api.mailboxes as api
+
+    admin = login("boss@example.com")
+
+    def run(gmail):
+        class Flow:
+            code_verifier = "v"
+            credentials = SimpleNamespace(refresh_token="token")
+
+            def authorization_url(self, **kw):
+                self.asked = kw["prompt"]
+                assert "select_account" in kw["prompt"]
+                return f"https://accounts.google.com/?state={kw['state']}", kw["state"]
+
+            def fetch_token(self, **kw):
+                pass
+
+        monkeypatch.setattr(api, "_flow", lambda state=None: Flow())
+        monkeypatch.setattr(api, "_client_from_credentials", lambda c: gmail)
+        go = admin.get("/api/v1/mailboxes/connect", follow_redirects=False).headers["location"]
+        back = admin.get(f"/api/v1/mailboxes/oauth/callback?state={go.split('state=')[1]}", follow_redirects=False)
+        assert back.status_code == 307, back.text
+        return back.headers["location"]
+
+    return run
+
+
+def test_a_second_account_that_shares_an_address_with_the_first_can_be_connected(connect, db):
+    alias = {"sendAsEmail": "sales@store.com", "displayName": "Sales"}
+    first = FakeGmail("support@store.com")
+    first.send_as = [*first.send_as, alias]  # the first account may also send as the second one
+    assert connect(first).endswith("new=1")
+    assert connect(FakeGmail("sales@store.com")).endswith("new=1")
+    assert {m.google_email for m in db.query(Mailbox)} == {"support@store.com", "sales@store.com"}
+
+
+def test_reconnecting_keeps_syncing_and_the_sync_position(connect, db):
+    store, mailbox = seed(db)
+    mailbox.last_history_id = "7"
+    db.commit()
+    assert connect(FakeGmail("support@store.com")).endswith("new=0")
+    db.refresh(mailbox)
+    assert mailbox.status == "active" and mailbox.last_history_id == "7"
+
+    mailbox.status, mailbox.last_sync_error = "error", "access revoked: x"
+    db.commit()
+    connect(FakeGmail("support@store.com"))
+    db.refresh(mailbox)
+    assert mailbox.status == "active" and mailbox.last_sync_error is None
