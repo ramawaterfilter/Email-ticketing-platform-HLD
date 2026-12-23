@@ -17,11 +17,13 @@ import {
   Textarea,
   ThemeIcon,
   Title,
+  UnstyledButton,
   useComputedColorScheme,
 } from "@mantine/core";
 import {
   IconArrowBackUp,
   IconBrandGoogleFilled,
+  IconChevronDown,
   IconChevronUp,
   IconDots,
   IconMessages,
@@ -69,6 +71,7 @@ function Loaded({ t }: { t: TicketDetail }) {
   const draftKey = `draft:${t.id}`;
   const [reply, setReply] = useState(() => localStorage.getItem(draftKey) ?? "");
   useEffect(() => localStorage.setItem(draftKey, reply), [reply, draftKey]);
+  const composer = useRef<HTMLDivElement>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["ticket", t.id] });
   const patch = useMutation({
     mutationFn: (body: object) => api(`/tickets/${t.id}`, "PATCH", body),
@@ -92,8 +95,9 @@ function Loaded({ t }: { t: TicketDetail }) {
           Back
         </Group>
       </Anchor>
-      <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <div style={{ minWidth: 0 }}>
+      <Group justify="space-between" align="flex-start">
+        {/* On a phone the title takes the full row and the buttons move below it. */}
+        <div style={{ flex: "1 1 260px", minWidth: 0 }}>
           <Title order={3} style={{ overflowWrap: "anywhere" }}>
             #{t.number} · {t.subject || "(no subject)"}
           </Title>
@@ -103,26 +107,37 @@ function Loaded({ t }: { t: TicketDetail }) {
             {t.delivery_failed && <Badge color="red">delivery failed</Badge>}
           </Group>
         </div>
-        {t.gmail_thread_id && (
+        <Group gap="xs" justify="flex-end" style={{ flexShrink: 0 }}>
           <Button
-            component="a"
-            href={`https://mail.google.com/mail/u/0/#all/${t.gmail_thread_id}`}
-            target="_blank"
-            rel="noreferrer"
-            variant="default"
             size="xs"
-            leftSection={<IconBrandGoogleFilled size={15} />}
-            style={{ flexShrink: 0 }}
+            leftSection={<IconArrowBackUp size={15} />}
+            onClick={() => composer.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
           >
-            Open in Gmail
+            Reply
           </Button>
-        )}
+          {t.gmail_thread_id && (
+            <Button
+              component="a"
+              href={`https://mail.google.com/mail/u/0/#all/${t.gmail_thread_id}`}
+              target="_blank"
+              rel="noreferrer"
+              variant="default"
+              size="xs"
+              leftSection={<IconBrandGoogleFilled size={15} />}
+              style={{ flexShrink: 0 }}
+            >
+              Open in Gmail
+            </Button>
+          )}
+        </Group>
       </Group>
 
       <MetaBar ticket={t} meRole={me.data?.role} meId={me.data?.id} patch={patch.mutate} />
-      <Thread messages={t.messages} />
+      <Thread key={t.id} messages={t.messages} />
       <SuggestionPanel ticketId={t.id} onUse={(text) => setReply(text)} />
-      <Composer ticket={t} reply={reply} setReply={setReply} draftKey={draftKey} onDone={refresh} />
+      <div ref={composer} style={{ scrollMarginTop: 76 }}>
+        <Composer ticket={t} reply={reply} setReply={setReply} draftKey={draftKey} onDone={refresh} />
+      </div>
       <BottomInfo ticket={t} />
     </Stack>
   );
@@ -305,30 +320,146 @@ function EmailMessage({ html }: { html: string }) {
   );
 }
 
-function Thread({ messages }: { messages: TicketMessage[] }) {
-  const bg = (m: TicketMessage) => BUBBLE_BG[m.direction] ?? BUBBLE_BG.inbound;
+// Tallest a message may be before it is cut off behind "Show full message".
+const MESSAGE_MAX_HEIGHT = 420;
+// A long thread lists only this many of its collapsed messages; older ones sit behind one button.
+const COLLAPSED_SHOWN = 3;
+
+/** Caps a very long message so the reply box stays within reach; the reader can open it fully. */
+function Clamp({ children }: { children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [tooTall, setTooTall] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!inner.current) return;
+    // Emails render in an iframe that grows after it loads, so keep watching the height.
+    const watch = new ResizeObserver(([entry]) => setTooTall(entry.contentRect.height > MESSAGE_MAX_HEIGHT + 60));
+    watch.observe(inner.current);
+    return () => watch.disconnect();
+  }, []);
+  const cut = tooTall && !full;
   return (
-    <Stack>
-      {messages.map((m) => (
-        <Paper key={m.id} withBorder p="sm" style={{ backgroundColor: bg(m) }}>
-          <Group justify="space-between" mb={4}>
-            <Text size="sm" fw={600}>
+    <>
+      <div
+        style={
+          cut
+            ? {
+                maxHeight: MESSAGE_MAX_HEIGHT,
+                overflow: "hidden",
+                maskImage: "linear-gradient(to bottom, black calc(100% - 48px), transparent)",
+              }
+            : undefined
+        }
+      >
+        <div ref={inner}>{children}</div>
+      </div>
+      {tooTall && (
+        <Button variant="light" size="compact-sm" mt={6} onClick={() => setFull((f) => !f)}>
+          {full ? "Show less" : "Show full message"}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** Ids open by default: the last message, the customer's latest mail, and any reply that failed to send. */
+function openByDefault(messages: TicketMessage[]): Set<number> {
+  const ids = messages.filter((m) => m.send_status === "failed").map((m) => m.id);
+  const lastInbound = messages.filter((m) => m.direction === "inbound").at(-1);
+  if (lastInbound) ids.push(lastInbound.id);
+  const last = messages.at(-1);
+  if (last) ids.push(last.id);
+  return new Set(ids);
+}
+
+function Thread({ messages }: { messages: TicketMessage[] }) {
+  // Messages open when the page loaded stay open, so a new arrival never folds what is being read.
+  const [openAtStart] = useState(() => openByDefault(messages));
+  const [toggled, setToggled] = useState<Record<number, boolean>>({});
+  const [showEarlier, setShowEarlier] = useState(false);
+  const current = openByDefault(messages);
+  const isOpen = (m: TicketMessage) => toggled[m.id] ?? (current.has(m.id) || openAtStart.has(m.id));
+
+  const collapsed = messages.filter((m) => !isOpen(m));
+  // Hiding a single message would only swap one line for another.
+  const hiddenCount = collapsed.length > COLLAPSED_SHOWN + 1 ? collapsed.length - COLLAPSED_SHOWN : 0;
+  const hidden = new Set(showEarlier ? [] : collapsed.slice(0, hiddenCount).map((m) => m.id));
+  const anyCollapsed = collapsed.length > 0;
+  const setAll = (open: boolean) => {
+    const latest = messages.at(-1)?.id;
+    setToggled(Object.fromEntries(messages.map((m) => [m.id, open || m.id === latest])));
+    setShowEarlier(open);
+  };
+
+  return (
+    <Stack gap="xs">
+      {messages.length > 1 && (
+        <Group justify="space-between">
+          <Text size="sm" c="dimmed">
+            {messages.length} messages
+          </Text>
+          <Button variant="subtle" size="compact-sm" onClick={() => setAll(anyCollapsed)}>
+            {anyCollapsed ? "Expand all" : "Collapse all"}
+          </Button>
+        </Group>
+      )}
+      {hidden.size > 0 && (
+        <Button variant="default" size="xs" leftSection={<IconDots size={15} />} onClick={() => setShowEarlier(true)}>
+          Show {hidden.size} earlier messages
+        </Button>
+      )}
+      {messages
+        .filter((m) => !hidden.has(m.id))
+        .map((m) => (
+          <ThreadMessage
+            key={m.id}
+            m={m}
+            open={isOpen(m)}
+            onToggle={() => setToggled((prev) => ({ ...prev, [m.id]: !isOpen(m) }))}
+          />
+        ))}
+    </Stack>
+  );
+}
+
+function ThreadMessage({ m, open, onToggle }: { m: TicketMessage; open: boolean; onToggle: () => void }) {
+  return (
+    <Paper withBorder p="sm" style={{ backgroundColor: BUBBLE_BG[m.direction] ?? BUBBLE_BG.inbound }}>
+      <UnstyledButton onClick={onToggle} aria-expanded={open} w="100%" mb={open ? 4 : 0}>
+        <Group justify="space-between" wrap="nowrap" gap="sm">
+          <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+            <Text size="sm" fw={600} truncate style={{ flexShrink: open ? 1 : 0, maxWidth: open ? undefined : "45%" }}>
               {m.direction === "note" ? "Internal note" : m.from_name || m.from_address}
-              {m.direction === "outbound" && m.send_status !== "sent" && (
-                <Badge ml="xs" color={m.send_status === "failed" ? "red" : "gray"} size="xs">
-                  {m.send_status}
-                </Badge>
-              )}
             </Text>
+            {m.direction === "outbound" && m.send_status !== "sent" && (
+              <Badge color={m.send_status === "failed" ? "red" : "gray"} size="xs" style={{ flexShrink: 0 }}>
+                {m.send_status}
+              </Badge>
+            )}
+            {!open && m.attachments.length > 0 && <IconPaperclip size={13} style={{ flexShrink: 0 }} />}
+            {!open && (
+              <Text size="sm" c="dimmed" truncate>
+                {m.snippet || m.body_text.slice(0, 200)}
+              </Text>
+            )}
+          </Group>
+          <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
             <Text size="xs" c="dimmed">
               {formatDateTime(m.created_at)}
             </Text>
+            {open ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
           </Group>
-          {m.direction !== "note" && m.body_html ? (
-            <EmailMessage html={m.body_html} />
-          ) : (
-            <MessageBody text={m.body_text || m.snippet} />
-          )}
+        </Group>
+      </UnstyledButton>
+      {open && (
+        <>
+          <Clamp>
+            {m.direction !== "note" && m.body_html ? (
+              <EmailMessage html={m.body_html} />
+            ) : (
+              <MessageBody text={m.body_text || m.snippet} />
+            )}
+          </Clamp>
           {m.attachments.length > 0 && (
             <Group gap="xs" mt="xs">
               {m.attachments.map((a) => (
@@ -341,9 +472,9 @@ function Thread({ messages }: { messages: TicketMessage[] }) {
               ))}
             </Group>
           )}
-        </Paper>
-      ))}
-    </Stack>
+        </>
+      )}
+    </Paper>
   );
 }
 
