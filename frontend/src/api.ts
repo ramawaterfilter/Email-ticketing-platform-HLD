@@ -14,6 +14,7 @@ export type TicketMessage = components["schemas"]["MessageOut"];
 export type TicketEvent = components["schemas"]["EventOut"];
 export type Dashboard = components["schemas"]["Dashboard"];
 export type Suggestion = components["schemas"]["SuggestionOut"];
+export type ThreadSummary = components["schemas"]["ThreadSummary"];
 export type KbDocument = components["schemas"]["KbDocumentOut"];
 export type CannedResponse = components["schemas"]["CannedResponseOut"];
 export type Report = components["schemas"]["Report"];
@@ -92,4 +93,15 @@ export const useSuggestion = (ticketId: number) =>
     queryFn: () => api<Suggestion | null>(`/tickets/${ticketId}/suggestion`),
     // Suggestions are generated asynchronously; keep polling while one is still pending.
     refetchInterval: (q) => (q.state.data?.status === "pending" ? 5000 : false),
+  });
+
+/** The AI's bullet summary of a thread. `version` changes when a mail joins the thread, which asks
+ * for a new one; otherwise the server answers with the copy it saved. */
+export const useThreadSummary = (ticketId: number, version: string) =>
+  useQuery({
+    queryKey: ["thread-summary", ticketId, version],
+    queryFn: () => api<ThreadSummary | null>(`/tickets/${ticketId}/summary`, "POST"),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false, // each try is a paid AI call; the card has its own button
   });

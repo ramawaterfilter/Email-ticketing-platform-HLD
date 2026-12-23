@@ -1683,6 +1683,69 @@
         }
       }
     },
+    "/api/v1/tickets/{ticket_id}/summary": {
+      "post": {
+        "tags": [
+          "tickets"
+        ],
+        "summary": "Thread Summary",
+        "description": "AI bullet summary of the whole thread, or null when the AI is off or there is no mail yet.\n\nThe saved summary is returned until a newer mail joins the thread; then a new one is written.",
+        "operationId": "thread_summary_api_v1_tickets__ticket_id__summary_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Write a new summary even if the saved one is current",
+              "default": false,
+              "title": "Refresh"
+            },
+            "description": "Write a new summary even if the saved one is current"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ThreadSummary"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Thread Summary Api V1 Tickets  Ticket Id  Summary Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tickets/{ticket_id}/suggestion/{suggestion_id}/rating": {
       "post": {
         "tags": [
@@ -4804,6 +4867,29 @@
         ],
         "title": "SyncStatus",
         "description": "One line for the header: how fresh the inbox is across every connected account."
+      },
+      "ThreadSummary": {
+        "properties": {
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bullets"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bullets",
+          "created_at"
+        ],
+        "title": "ThreadSummary",
+        "description": "AI bullet summary of a ticket's whole thread."
       },
       "TicketAccount": {
         "properties": {
