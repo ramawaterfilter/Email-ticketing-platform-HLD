@@ -137,7 +137,7 @@ function Loaded({ t }: { t: TicketDetail }) {
       </Group>
 
       <MetaBar ticket={t} meRole={me.data?.role} meId={me.data?.id} patch={patch.mutate} />
-      <SummaryCard ticketId={t.id} messages={t.messages} />
+      <SummaryCard key={t.id} ticketId={t.id} messages={t.messages} />
       <Thread key={t.id} messages={t.messages} />
       <SuggestionPanel ticketId={t.id} onUse={(text) => setReply(text)} />
       <div ref={composer} style={{ scrollMarginTop: 76 }}>
@@ -630,7 +630,7 @@ function SummaryCard({ ticketId, messages }: { ticketId: number; messages: Ticke
     onSuccess: (fresh) => queryClient.setQueryData(["thread-summary", ticketId, version], fresh),
   });
   const s = summary.data;
-  const busy = summary.isPending || rewrite.isPending;
+  const busy = summary.isPending || summary.isPlaceholderData || rewrite.isPending;
   const error = rewrite.error ?? (summary.data ? null : summary.error);
   if (summary.isSuccess && !summary.data) return null; // AI off, or no mail yet
 
@@ -658,30 +658,29 @@ function SummaryCard({ ticketId, messages }: { ticketId: number; messages: Ticke
           </Button>
         )}
       </Group>
-      {busy ? (
-        <Group gap="xs">
+      {busy && (
+        <Group gap="xs" mb={summary.data ? "xs" : 0}>
           <Loader size="xs" />
           <Text size="sm" c="dimmed">
-            Summarising the thread… the first time can take up to a minute.
+            {summary.data
+              ? "Updating the summary…"
+              : "Summarising the thread… the first time can take up to a minute."}
           </Text>
         </Group>
-      ) : (
-        <>
-          {error && (
-            <Text size="sm" c="red" mb={summary.data ? "xs" : 0}>
-              {error.message}
-            </Text>
-          )}
-          {summary.data && (
-            <List size="sm" spacing={4}>
-              {summary.data.bullets.map((b, i) => (
-                <List.Item key={i} style={{ overflowWrap: "anywhere" }}>
-                  {b}
-                </List.Item>
-              ))}
-            </List>
-          )}
-        </>
+      )}
+      {!busy && error && (
+        <Text size="sm" c="red" mb={summary.data ? "xs" : 0}>
+          {error.message}
+        </Text>
+      )}
+      {summary.data && (
+        <List size="sm" spacing={4} c={busy ? "dimmed" : undefined}>
+          {summary.data.bullets.map((b, i) => (
+            <List.Item key={i} style={{ overflowWrap: "anywhere" }}>
+              {b}
+            </List.Item>
+          ))}
+        </List>
       )}
     </Card>
   );
