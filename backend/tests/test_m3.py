@@ -281,3 +281,29 @@ def test_list_shows_the_latest_mail_first_across_pages(login, db):
             break
     assert seen == ["Day 20", "Day 12", "Day 8", "Day 5", "Day 1"]
 
+
+def test_list_filters_by_the_email_account_a_mail_came_in_through(login, db):
+    store_a, store_b = make_store(db, "Store A"), make_store(db, "Store B")
+    sales, help_ = make_mailbox(db, "sales@store.com"), make_mailbox(db, "help@store.com")
+    make_address(db, sales, store_a, "sales@store.com", default=True)
+    make_address(db, help_, store_b, "help@store.com", default=True)
+    do_ingest(db, sales, build_message("s1", thread_id="s1", subject="To sales", to="sales@store.com"))
+    do_ingest(db, help_, build_message("h1", thread_id="h1", subject="To help", to="help@store.com"))
+
+    admin = login(BOSS)
+    both = {t["subject"]: t["account_email"] for t in admin.get("/api/v1/tickets").json()["items"]}
+    assert both == {"To sales": "sales@store.com", "To help": "help@store.com"}
+    only = admin.get(f"/api/v1/tickets?mailbox_id={sales.id}").json()["items"]
+    assert [t["subject"] for t in only] == ["To sales"]
+    assert [a["google_email"] for a in admin.get("/api/v1/ticket-accounts").json()] == [
+        "help@store.com", "sales@store.com"
+    ]
+
+    # An executive limited to Store A neither sees nor can filter their way to Store B's account.
+    agent = make_exec(db, "agent@example.com")
+    agent.stores = [store_a]
+    db.commit()
+    limited = login("agent@example.com")
+    assert [a["google_email"] for a in limited.get("/api/v1/ticket-accounts").json()] == ["sales@store.com"]
+    assert limited.get(f"/api/v1/tickets?mailbox_id={help_.id}").json()["items"] == []
+

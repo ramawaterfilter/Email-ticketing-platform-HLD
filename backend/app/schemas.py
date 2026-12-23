@@ -212,6 +212,7 @@ class TicketListItem(Out):
     assignee_name: str | None
     customer_email: str
     customer_name: str
+    account_email: str  # the connected email account this ticket came in through
     tags: list[str]
     delivery_failed: bool
     breached: bool
@@ -220,6 +221,13 @@ class TicketListItem(Out):
     last_customer_message_at: datetime | None
     received_at: datetime  # latest customer mail, or when the ticket was created if there is none
     updated_at: datetime
+
+
+class TicketAccount(Out):
+    """A connected email account, as an option for the ticket list's account filter."""
+
+    id: int
+    google_email: str
 
 
 class TicketList(Out):

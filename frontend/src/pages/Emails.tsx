@@ -97,6 +97,7 @@ function MailboxCard({ id }: { id: number }) {
       setRemoving(false);
       queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
       queryClient.invalidateQueries({ queryKey: ["tickets"] });
+      queryClient.invalidateQueries({ queryKey: ["ticket-accounts"] });
     },
   });
 

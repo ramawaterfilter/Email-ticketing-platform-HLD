@@ -17,7 +17,7 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { TICKETS_PER_PAGE, type TicketListItem, useMe, useTickets, useUsers } from "../api";
+import { TICKETS_PER_PAGE, type TicketListItem, useMe, useTicketAccounts, useTickets, useUsers } from "../api";
 import { formatDateTime, zoneLabel } from "../time";
 
 const TABS = [
@@ -79,7 +79,9 @@ export default function Inbox() {
   if (search.trim()) query += `&q=${encodeURIComponent(search.trim())}`;
   if (sla !== "all") query += `&sla=${sla}`;
 
-  // Priority, executive and received-date filters also live in the URL.
+  // Email account, priority, executive and received-date filters also live in the URL.
+  const accounts = useTicketAccounts();
+  const account = /^\d+$/.test(params.get("account") ?? "") ? params.get("account")! : "";
   const priority = PRIORITY_FILTERS.find((p) => p.value === params.get("priority"));
   const exec = params.get("exec") ?? "";
   const from = /^\d{4}-\d{2}-\d{2}$/.test(params.get("from") ?? "") ? params.get("from")! : "";
@@ -89,15 +91,16 @@ export default function Inbox() {
   // "Mine" and "Unassigned" already fix the assignee, so the executive filter is for the other tabs.
   const canPickExec = isStaff && !["mine", "unassigned"].includes(tab);
   const users = useUsers(isStaff);
+  if (account) query += `&mailbox_id=${account}`;
   if (priority) query += `&priority=${priority.api}`;
   if (canPickExec && /^\d+$/.test(exec)) query += `&assignee_id=${exec}`;
   if (from) query += `&received_from=${encodeURIComponent(dayStart(from))}`;
   if (to) query += `&received_to=${encodeURIComponent(dayStart(to, 1))}`; // the whole "to" day is included
-  const filtered = !!priority || (canPickExec && !!exec) || !!from || !!to;
+  const filtered = !!account || !!priority || (canPickExec && !!exec) || !!from || !!to;
   const clearFilters = () =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
-      for (const key of ["priority", "exec", "from", "to"]) next.delete(key);
+      for (const key of ["account", "priority", "exec", "from", "to"]) next.delete(key);
       return next;
     });
   // Paging is by cursor: `trail` holds the cursor of every page after the first that was opened,
@@ -151,6 +154,17 @@ export default function Inbox() {
       </Group>
 
       <Group gap="sm" align="flex-end">
+        <Select
+          size="xs"
+          w={{ base: "100%", sm: 260 }}
+          label="Email account"
+          placeholder="All accounts"
+          clearable
+          searchable
+          data={(accounts.data ?? []).map((a) => ({ value: String(a.id), label: a.google_email }))}
+          value={account || null}
+          onChange={(v) => setParam("account", v ?? "", "")}
+        />
         <Select
           size="xs"
           w={{ base: "calc(50% - 6px)", sm: 220 }}
@@ -276,7 +290,12 @@ function Row({ t }: { t: TicketListItem }) {
           </Badge>
         </Group>
       </Table.Td>
-      <Table.Td>{t.customer_name || t.customer_email}</Table.Td>
+      <Table.Td>
+        {t.customer_name || t.customer_email}
+        <Text size="xs" c="dimmed">
+          to {t.account_email}
+        </Text>
+      </Table.Td>
       <Table.Td style={{ whiteSpace: "nowrap" }}>
         <Text size="sm">{formatDateTime(t.received_at)}</Text>
       </Table.Td>
