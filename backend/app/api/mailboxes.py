@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..audit import record as log_audit
 from ..auth import require_role
 from ..config import settings
-from ..db import get_db
+from ..db import engine, get_db
 from ..errors import ApiError
 from ..gmail.client import DESK_LABEL, SCOPES, client_for
 from ..models import AppUser, Customer, Mailbox, Message, Store, SupportAddress, SyncRun, Ticket
@@ -149,13 +149,31 @@ def update_mailbox(mailbox_id: int, body: MailboxPatch, db: Session = Depends(ge
 
 @router.post("/mailboxes/{mailbox_id}/reconcile", response_model=MailboxOut)
 def reconcile_now(mailbox_id: int, db: Session = Depends(get_db)):
+    from ..gmail.client import sync_error_kind
     from ..gmail.sync import reconcile_mailbox
+    from ..worker import LOCK_NAMESPACE
 
     mailbox = db.get(Mailbox, mailbox_id)
     if mailbox is None:
         raise ApiError(404, "not_found", "Mailbox not found")
-    # ponytail: runs inline; for a huge mailbox move this to the worker.
-    reconcile_mailbox(db, mailbox, client_for(mailbox))
+    # The worker holds this lock while it syncs the mailbox; two passes at once only burn quota.
+    # Taken on its own connection, because the pass commits after every mail.
+    with engine.connect() as lock:
+        key = {"ns": LOCK_NAMESPACE, "id": mailbox_id}
+        if not lock.scalar(text("select pg_try_advisory_lock(:ns, :id)"), key):
+            raise ApiError(409, "sync_running", "This account is syncing right now. Try again in a minute.")
+        try:
+            # ponytail: runs inline; for a huge mailbox move this to the worker.
+            run = reconcile_mailbox(db, mailbox, client_for(mailbox))
+        finally:
+            lock.execute(text("select pg_advisory_unlock(:ns, :id)"), key)
+    if run.status == "error":  # say so, instead of looking as if the check had worked
+        kind = sync_error_kind(mailbox.last_sync_error)
+        reason = {
+            "rate_limited": "Gmail is limiting requests right now. Try again in a few minutes.",
+            "access_revoked": "Google no longer accepts this sign-in. Reconnect the account.",
+        }.get(kind, f"The check failed: {(run.error or '')[:200]}")
+        raise ApiError(502, "check_failed", reason)
     return mailbox
 
 

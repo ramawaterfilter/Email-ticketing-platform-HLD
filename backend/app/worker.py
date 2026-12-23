@@ -7,6 +7,7 @@ Run with:  python -m app.worker
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import date, datetime, time as dtime, timezone
 from zoneinfo import ZoneInfo
@@ -131,6 +132,18 @@ def run_reconcile_once(factory=client_for) -> int:
     return recovered
 
 
+def _ai_loop() -> None:  # pragma: no cover - the loop itself is not unit-tested
+    """Reply drafts and embeddings, in their own thread: one AI call can take minutes, and on the
+    main loop that kept new mail waiting."""
+    while True:
+        for job in (run_suggestions_once, run_kb_embeddings_once):
+            try:
+                job()
+            except Exception:  # noqa: BLE001 - keep the thread alive; the next round retries
+                log.exception("%s failed", job.__name__)
+        time.sleep(SYNC_EVERY_SECONDS)
+
+
 def main() -> None:  # pragma: no cover - the loop itself is not unit-tested
     logging.basicConfig(
         level=logging.INFO,
@@ -138,12 +151,11 @@ def main() -> None:  # pragma: no cover - the loop itself is not unit-tested
         datefmt="%Y-%m-%d %H:%M:%S %Z",  # name the clock's timezone (UTC in the container)
     )
     log.info("worker started")
+    threading.Thread(target=_ai_loop, name="ai", daemon=True).start()
     last_reconcile_date = None
     while True:
         run_sync_once()
         run_sla_once()  # SLA warnings/breaches, unassigned alerts, auto-close, sync health
-        run_suggestions_once()  # fill in pending LLM reply drafts
-        run_kb_embeddings_once()  # embed any new/changed knowledge-base chunks
         day = reconcile_day(datetime.now(timezone.utc))
         if day is not None and day != last_reconcile_date:
             log.info("nightly reconciliation (02:00 IST run for %s)", day)

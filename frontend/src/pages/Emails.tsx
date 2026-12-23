@@ -73,7 +73,7 @@ function MailboxCard({ id }: { id: number }) {
   });
   const reconcile = useMutation({
     mutationFn: () => api(`/mailboxes/${id}/reconcile`, "POST"),
-    onSuccess: refresh,
+    onSettled: refresh, // a failed check changes the status and error shown too
   });
   const saveDays = useMutation({
     mutationFn: () => api(`/mailboxes/${id}`, "PATCH", { backfill_days: days }),
@@ -228,6 +228,12 @@ function MailboxCard({ id }: { id: number }) {
           </Group>
         </Stack>
       </Modal>
+      {reconcile.isError && <Alert color="red" p="xs">{reconcile.error.message}</Alert>}
+      {m.last_reconcile?.status === "ok" && m.last_reconcile.error && (
+        <Alert color="yellow" p="xs">
+          The last check {m.last_reconcile.error}
+        </Alert>
+      )}
       {importOlder.isError && <Alert color="red" p="xs">{importOlder.error.message}</Alert>}
       {saveDays.isError && <Alert color="red" p="xs">{saveDays.error.message}</Alert>}
       {importing && (

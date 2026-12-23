@@ -343,3 +343,96 @@ def test_a_rate_limit_during_reconcile_or_import_keeps_the_account_active(setup)
     backfill_mailbox(db, mailbox, gmail)
     assert mailbox.status == "active"
 
+
+# ---- one bad mail must never hold up the mail after it ----
+
+
+def _next_mail_arrives(db, mailbox, gmail):
+    """Sync once more with a fresh mail waiting behind whatever the test put in front of it."""
+    gmail.add(build_message("fresh", thread_id="fresh", subject="Fresh"))
+    run = sync_mailbox(db, mailbox, gmail)
+    assert run.status == "ok" and mailbox.last_sync_error is None
+    assert db.query(Ticket).filter_by(subject="Fresh").count() == 1
+    return run
+
+
+def test_a_mail_deleted_before_it_is_fetched_does_not_stall_the_sync(setup, monkeypatch):
+    from app.gmail.client import HistoryExpired
+
+    db, mailbox, store, gmail = setup
+    sync_mailbox(db, mailbox, gmail)
+    gmail.add(build_message("gone"))
+    fetch = gmail.message_get
+
+    def message_get(mid):
+        if mid == "gone":
+            raise HistoryExpired("404: Requested entity was not found")
+        return fetch(mid)
+
+    monkeypatch.setattr(gmail, "message_get", message_get)
+    _next_mail_arrives(db, mailbox, gmail)
+
+
+def test_a_mail_with_a_nul_byte_is_stored_without_it(setup):
+    db, mailbox, store, gmail = setup
+    gmail.add(build_message("nul", thread_id="nul", subject="N\x00ul", body_text="bad \x00byte"))
+    _next_mail_arrives(db, mailbox, gmail)
+    assert db.query(Message).filter_by(gmail_message_id="nul").one().body_text.strip() == "bad byte"
+
+
+def test_mail_to_an_address_without_a_store_uses_the_default_address(setup):
+    db, mailbox, store, gmail = setup
+    db.add(SupportAddress(address="alias@store.com", mailbox_id=mailbox.id, store_id=None))
+    db.commit()
+    gmail.add(build_message("al", thread_id="al", to="alias@store.com", subject="To alias"))
+    _next_mail_arrives(db, mailbox, gmail)
+    assert db.query(Ticket).filter_by(subject="To alias").one().store_id == store.id
+
+
+def test_a_mail_that_cannot_be_stored_is_skipped_and_reported(setup, monkeypatch):
+    import app.gmail.sync as sync_module
+
+    db, mailbox, store, gmail = setup
+    gmail.add(build_message("bad", subject="Bad"))
+    store_mail = sync_module.ingest
+
+    def ingest_or_fail(db, mailbox, parsed):
+        if parsed.subject == "Bad":
+            raise ValueError("boom")
+        return store_mail(db, mailbox, parsed)
+
+    monkeypatch.setattr(sync_module, "ingest", ingest_or_fail)
+    run = _next_mail_arrives(db, mailbox, gmail)
+    assert "skipped 1 mail" in run.error and "boom" in run.error
+
+
+def test_mail_arriving_while_a_sync_runs_is_picked_up_by_the_next_one(setup, monkeypatch):
+    db, mailbox, store, gmail = setup
+    gmail.add(build_message("first", thread_id="first"))
+    sync_mailbox(db, mailbox, gmail)
+    listing = gmail.history_list
+
+    def list_then_new_mail(start):
+        ids = listing(start)
+        if "late" not in gmail._messages:
+            gmail.add(build_message("late", thread_id="late", subject="Late"))  # just after the listing
+        return ids
+
+    monkeypatch.setattr(gmail, "history_list", list_then_new_mail)
+    sync_mailbox(db, mailbox, gmail)
+    sync_mailbox(db, mailbox, gmail)
+    assert db.query(Ticket).filter_by(subject="Late").count() == 1
+
+
+def test_run_check_now_reports_a_failed_check(login, setup, monkeypatch):
+    import app.api.mailboxes as api
+
+    db, mailbox, store, gmail = setup
+    monkeypatch.setattr(api, "client_for", lambda m: gmail)
+    admin = login("boss@example.com")
+    url = f"/api/v1/mailboxes/{mailbox.id}/reconcile"
+    assert admin.post(url).status_code == 200
+    gmail.rate_limited = True
+    r = admin.post(url)
+    assert r.status_code == 502 and "limiting" in r.json()["detail"]
+
