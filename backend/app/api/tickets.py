@@ -15,7 +15,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..gmail.client import client_for
 from ..gmail.send import retry_reply, send_reply
-from ..models import OPEN_STATUSES, AppUser, Mailbox, Message, Suggestion, Ticket, TicketEvent
+from ..models import OPEN_STATUSES, AppUser, Mailbox, Message, Suggestion, Ticket, TicketEvent, TicketSummary
 from ..schemas import (
     EventOut,
     LinkedTicket,
@@ -24,6 +24,7 @@ from ..schemas import (
     RatingIn,
     ReplyIn,
     SuggestionOut,
+    ThreadSummary,
     TicketAccount,
     TicketDetail,
     TicketList,
@@ -328,6 +329,52 @@ def get_suggestion(ticket_id: int, db: Session = Depends(get_db), user: AppUser 
         return db.scalar(select(Suggestion).where(Suggestion.message_id == last_inbound))
     db.refresh(suggestion)
     return suggestion
+
+
+@router.post("/tickets/{ticket_id}/summary", response_model=ThreadSummary | None)
+def thread_summary(
+    ticket_id: int,
+    refresh: bool = Query(False, description="Write a new summary even if the saved one is current"),
+    db: Session = Depends(get_db),
+    user: AppUser = Depends(current_user),
+):
+    """AI bullet summary of the whole thread, or null when the AI is off or there is no mail yet.
+
+    The saved summary is returned until a newer mail joins the thread; then a new one is written.
+    """
+    from sqlalchemy.dialects.postgresql import insert
+
+    from ..llm import get_config, summarize_thread, summary_messages
+
+    t = _visible(db, user, ticket_id)
+    messages = summary_messages(db, t.id)
+    if not messages:
+        return None
+    last_id = messages[-1].id
+    saved = db.get(TicketSummary, t.id)
+    if saved is not None and saved.last_message_id == last_id and not refresh:
+        return saved
+    cfg = get_config(db)
+    if cfg is None:
+        return None
+    subject = t.subject
+    pairs = [
+        (f"{'CUSTOMER' if m.direction == 'inbound' else 'AGENT'} {m.from_name or m.from_address}, "
+         f"{m.created_at:%d %b %Y}", m.body_text or m.snippet)
+        for m in messages
+    ]
+    db.commit()  # the AI call takes seconds: do not hold a database connection meanwhile
+    try:
+        bullets = summarize_thread(cfg, subject, pairs)
+    except Exception as exc:  # noqa: BLE001 - provider errors are shown on the card
+        raise ApiError(502, "summary_failed", f"The AI could not summarise this thread: {str(exc)[:200]}") from exc
+    values = {"last_message_id": last_id, "bullets": bullets, "model": cfg.model, "created_at": func.now()}
+    db.execute(  # upsert: two people may open the ticket at the same moment
+        insert(TicketSummary).values(ticket_id=ticket_id, **values)
+        .on_conflict_do_update(index_elements=[TicketSummary.ticket_id], set_=values)
+    )
+    db.commit()
+    return db.get(TicketSummary, ticket_id, populate_existing=True)
 
 
 @router.post("/tickets/{ticket_id}/suggestion/{suggestion_id}/rating", response_model=SuggestionOut)

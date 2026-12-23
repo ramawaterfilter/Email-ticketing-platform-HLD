@@ -391,3 +391,17 @@ class Suggestion(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=_utcnow
     )
+
+
+class TicketSummary(Base):
+    """The AI's bullet summary of a whole thread. Good until a newer mail joins the thread."""
+
+    __tablename__ = "ticket_summary"
+
+    ticket_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("ticket.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    last_message_id: Mapped[int] = mapped_column(BigInteger)  # the newest mail the summary covers
+    bullets: Mapped[list] = mapped_column(JSONB)
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -596,6 +596,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{ticket_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thread Summary
+         * @description AI bullet summary of the whole thread, or null when the AI is off or there is no mail yet.
+         *
+         *     The saved summary is returned until a newer mail joins the thread; then a new one is written.
+         */
+        post: operations["thread_summary_api_v1_tickets__ticket_id__summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{ticket_id}/suggestion/{suggestion_id}/rating": {
         parameters: {
             query?: never;
@@ -1584,6 +1606,19 @@ export interface components {
             last_sync_at: string | null;
             /** Accounts */
             accounts: number;
+        };
+        /**
+         * ThreadSummary
+         * @description AI bullet summary of a ticket's whole thread.
+         */
+        ThreadSummary: {
+            /** Bullets */
+            bullets: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * TicketAccount
@@ -3008,6 +3043,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestionOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thread_summary_api_v1_tickets__ticket_id__summary_post: {
+        parameters: {
+            query?: {
+                /** @description Write a new summary even if the saved one is current */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadSummary"] | null;
                 };
             };
             /** @description Validation Error */

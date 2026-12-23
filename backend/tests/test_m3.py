@@ -307,3 +307,57 @@ def test_list_filters_by_the_email_account_a_mail_came_in_through(login, db):
     assert [a["google_email"] for a in limited.get("/api/v1/ticket-accounts").json()] == ["sales@store.com"]
     assert limited.get(f"/api/v1/tickets?mailbox_id={help_.id}").json()["items"] == []
 
+
+def test_thread_summary_is_saved_until_a_new_mail_arrives(login, db, monkeypatch):
+    from app import llm
+
+    store = make_store(db)
+    mailbox = make_mailbox(db)
+    make_address(db, mailbox, store, "support@store.com", default=True)
+    do_ingest(db, mailbox, build_message("m1", thread_id="t1", subject="Broken tap", body_text="Order 77 leaks."))
+    ticket = db.query(Ticket).one()
+    db.add(Message(ticket_id=ticket.id, mailbox_id=mailbox.id, direction="note", body_text="SECRET NOTE"))
+    db.add(Message(ticket_id=ticket.id, mailbox_id=mailbox.id, direction="outbound", body_text="NEVER SENT",
+                   send_status="failed"))
+    db.commit()
+    url = f"/api/v1/tickets/{ticket.id}/summary"
+    admin = login(BOSS)
+    assert admin.post(url).json() is None  # AI off
+
+    prompts = []
+
+    def fake_chat(cfg, system, user):
+        prompts.append(user)
+        return "Here is the summary:\n• Order 77 leaks\n- **Next:** agent replies"
+
+    monkeypatch.setattr(llm, "get_config", lambda db: llm.LlmConfig("openai", "m", None, "k"))
+    monkeypatch.setattr(llm, "_chat_text", fake_chat)
+    assert admin.post(url).json()["bullets"] == ["Order 77 leaks", "Next: agent replies"]
+    assert "Order 77 leaks." in prompts[0]
+    assert "SECRET NOTE" not in prompts[0] and "NEVER SENT" not in prompts[0]
+
+    admin.post(url)
+    assert len(prompts) == 1  # served from the saved copy
+    admin.post(f"{url}?refresh=true")
+    assert len(prompts) == 2
+
+    reply = "Any news?\n\nOn Mon, 1 Dec 2026, Support wrote:\n> an old quoted line"
+    do_ingest(db, mailbox, build_message("m2", thread_id="t1", body_text=reply))
+    admin.post(url)
+    assert len(prompts) == 3 and "Any news?" in prompts[2] and "old quoted line" not in prompts[2]
+
+    def broken(*_):
+        raise RuntimeError("quota")
+
+    monkeypatch.setattr(llm, "_chat_text", broken)
+    assert admin.post(f"{url}?refresh=true").status_code == 502
+    assert admin.post(url).status_code == 200  # the saved summary survives a failed refresh
+
+
+def test_thread_summary_hidden_from_executives_of_another_store(login, db):
+    ticket = seed_ticket(db)
+    agent = make_exec(db, "agent@example.com")
+    agent.stores = [make_store(db, "Other store")]
+    db.commit()
+    assert login("agent@example.com").post(f"/api/v1/tickets/{ticket.id}/summary").status_code == 404
+

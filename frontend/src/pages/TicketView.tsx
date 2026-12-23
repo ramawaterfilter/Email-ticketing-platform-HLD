@@ -8,6 +8,7 @@ import {
   Card,
   Divider,
   Group,
+  List,
   Loader,
   Paper,
   Select,
@@ -28,6 +29,7 @@ import {
   IconDots,
   IconMessages,
   IconPaperclip,
+  IconRefresh,
   IconSparkles,
   IconThumbDown,
   IconThumbUp,
@@ -41,11 +43,13 @@ import {
   ApiError,
   type Suggestion,
   type TicketDetail,
+  type ThreadSummary,
   type TicketMessage,
   useCanned,
   useMe,
   useStores,
   useSuggestion,
+  useThreadSummary,
   useTicket,
   useUsers,
 } from "../api";
@@ -133,6 +137,7 @@ function Loaded({ t }: { t: TicketDetail }) {
       </Group>
 
       <MetaBar ticket={t} meRole={me.data?.role} meId={me.data?.id} patch={patch.mutate} />
+      <SummaryCard ticketId={t.id} messages={t.messages} />
       <Thread key={t.id} messages={t.messages} />
       <SuggestionPanel ticketId={t.id} onUse={(text) => setReply(text)} />
       <div ref={composer} style={{ scrollMarginTop: 76 }}>
@@ -612,6 +617,75 @@ function Composer({
 }
 
 const SENTIMENT_COLOR: Record<string, string> = { positive: "green", neutral: "gray", negative: "red" };
+
+/** The whole thread in a few bullets, so nobody has to read it all to know where it stands. */
+function SummaryCard({ ticketId, messages }: { ticketId: number; messages: TicketMessage[] }) {
+  // Same mails the server summarises: no notes, and no reply that never went out.
+  const mails = messages.filter((m) => m.direction !== "note" && !["failed", "sending"].includes(m.send_status ?? ""));
+  const version = String(mails.at(-1)?.id ?? 0);
+  const summary = useThreadSummary(ticketId, version);
+  const queryClient = useQueryClient();
+  const rewrite = useMutation({
+    mutationFn: () => api<ThreadSummary | null>(`/tickets/${ticketId}/summary?refresh=true`, "POST"),
+    onSuccess: (fresh) => queryClient.setQueryData(["thread-summary", ticketId, version], fresh),
+  });
+  const s = summary.data;
+  const busy = summary.isPending || rewrite.isPending;
+  const error = rewrite.error ?? (summary.data ? null : summary.error);
+  if (summary.isSuccess && !summary.data) return null; // AI off, or no mail yet
+
+  return (
+    <Card withBorder>
+      <Group justify="space-between" mb="xs" wrap="nowrap">
+        <Group gap="xs">
+          <ThemeIcon size="sm" radius="sm" variant="light" color="brand">
+            <IconSparkles size={14} />
+          </ThemeIcon>
+          <Text fw={600}>Thread summary</Text>
+          <Badge size="xs" variant="light">
+            AI
+          </Badge>
+        </Group>
+        {!busy && (
+          <Button
+            variant="subtle"
+            size="compact-xs"
+            leftSection={<IconRefresh size={13} />}
+            onClick={() => rewrite.mutate()}
+            title={s ? `Written ${formatDateTime(s.created_at)}` : undefined}
+          >
+            {error ? "Try again" : "Refresh"}
+          </Button>
+        )}
+      </Group>
+      {busy ? (
+        <Group gap="xs">
+          <Loader size="xs" />
+          <Text size="sm" c="dimmed">
+            Summarising the thread… the first time can take up to a minute.
+          </Text>
+        </Group>
+      ) : (
+        <>
+          {error && (
+            <Text size="sm" c="red" mb={summary.data ? "xs" : 0}>
+              {error.message}
+            </Text>
+          )}
+          {summary.data && (
+            <List size="sm" spacing={4}>
+              {summary.data.bullets.map((b, i) => (
+                <List.Item key={i} style={{ overflowWrap: "anywhere" }}>
+                  {b}
+                </List.Item>
+              ))}
+            </List>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
 
 function SuggestionPanel({ ticketId, onUse }: { ticketId: number; onUse: (text: string) => void }) {
   const suggestion = useSuggestion(ticketId);

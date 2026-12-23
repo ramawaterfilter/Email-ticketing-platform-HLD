@@ -223,6 +223,13 @@ class TicketListItem(Out):
     updated_at: datetime
 
 
+class ThreadSummary(Out):
+    """AI bullet summary of a ticket's whole thread."""
+
+    bullets: list[str]
+    created_at: datetime
+
+
 class TicketAccount(Out):
     """A connected email account, as an option for the ticket list's account filter."""
 
