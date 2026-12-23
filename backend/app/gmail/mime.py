@@ -86,7 +86,19 @@ def _walk(part: dict, out: dict, attachments: list[dict]) -> None:
         _walk(sub, out, attachments)
 
 
+def _no_nul(value):
+    """Drop NUL characters everywhere in the message: Postgres cannot store them."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, list):
+        return [_no_nul(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _no_nul(v) for k, v in value.items()}
+    return value
+
+
 def parse_message(msg: dict) -> Parsed:
+    msg = _no_nul(msg)
     payload = msg.get("payload", {})
     h = _headers(payload)
     bodies: dict[str, str] = {}
@@ -106,8 +118,8 @@ def parse_message(msg: dict) -> Parsed:
         cc_addresses=_addrs(h.get("cc", "")),
         delivered_to=_addrs(h.get("delivered-to", "")),
         subject=h.get("subject", ""),
-        body_text=bodies.get("text", ""),
-        body_html=bodies.get("html", ""),
+        body_text=_no_nul(bodies.get("text", "")),  # decoded from base64 after the clean-up above
+        body_html=_no_nul(bodies.get("html", "")),
         snippet=msg.get("snippet", ""),
         rfc_message_id=h.get("message-id", ""),
         in_reply_to=h.get("in-reply-to", ""),

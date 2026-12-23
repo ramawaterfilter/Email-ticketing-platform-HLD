@@ -39,9 +39,10 @@ def _resolve_address(db: Session, mailbox: Mailbox, parsed: Parsed) -> SupportAd
                 SupportAddress.mailbox_id == mailbox.id, SupportAddress.address == addr
             )
         )
-        if found:
+        if found and found.store_id is not None:
             return found
-    # No recipient matched (bcc, alias we don't know): fall back to the mailbox default.
+    # No recipient matched (bcc, alias we don't know), or the address has no store assigned yet:
+    # fall back to the mailbox default, which always has one.
     return db.scalar(
         select(SupportAddress).where(
             SupportAddress.mailbox_id == mailbox.id, SupportAddress.is_default.is_(True)
