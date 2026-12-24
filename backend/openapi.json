@@ -2633,6 +2633,16 @@
               }
             ],
             "title": "Google Chat Webhook"
+          },
+          "block_customer_email": {
+            "type": "boolean",
+            "title": "Block Customer Email",
+            "default": false
+          },
+          "mute_alert_emails": {
+            "type": "boolean",
+            "title": "Mute Alert Emails",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -3844,7 +3854,7 @@
         "properties": {
           "days": {
             "type": "integer",
-            "maximum": 90.0,
+            "maximum": 365.0,
             "minimum": 1.0,
             "title": "Days"
           }
@@ -3961,7 +3971,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 90.0,
+                "maximum": 365.0,
                 "minimum": 1.0
               },
               {

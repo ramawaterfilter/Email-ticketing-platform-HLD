@@ -246,7 +246,7 @@ function AlertsCard() {
         />
         <Switch
           label="Mute alert emails"
-          description="Stops the SLA breach / unassigned alert emails to managers and admins. Google Chat alerts (if set) still post."
+          description="Stops every internal alert email: SLA, unassigned tickets, and the warning that a mailbox has stopped syncing. Google Chat alerts (if set) still post."
           checked={muteAlerts}
           onChange={(e) => setMuteAlerts(e.currentTarget.checked)}
         />
