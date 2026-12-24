@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { TICKETS_PER_PAGE, type TicketListItem, useMe, useTicketAccounts, useTickets, useUsers } from "../api";
+import { useActiveStore } from "../activeStore";
 import { formatDateTime, zoneLabel } from "../time";
 
 const TABS = [
@@ -91,6 +92,8 @@ export default function Inbox() {
   // "Mine" and "Unassigned" already fix the assignee, so the executive filter is for the other tabs.
   const canPickExec = isStaff && !["mine", "unassigned"].includes(tab);
   const users = useUsers(isStaff);
+  const { storeId } = useActiveStore(); // the switcher in the header
+  if (storeId) query += `&store_id=${storeId}`;
   if (account) query += `&mailbox_id=${account}`;
   if (priority) query += `&priority=${priority.api}`;
   if (canPickExec && /^\d+$/.test(exec)) query += `&assignee_id=${exec}`;
@@ -215,7 +218,7 @@ export default function Inbox() {
 
       {tickets.isPending && <Loader />}
       {tickets.isSuccess && items.length === 0 && (
-        <Text c="dimmed">{filtered ? "No tickets match these filters." : "No tickets here."}</Text>
+        <Text c="dimmed">{filtered || storeId ? "No tickets match these filters." : "No tickets here."}</Text>
       )}
       {items.length > 0 && (
         <Table.ScrollContainer minWidth={900}>
