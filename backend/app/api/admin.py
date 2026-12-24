@@ -219,7 +219,10 @@ def put_sla_enabled(body: SlaEnabled, db: Session = Depends(get_db), actor: AppU
 
 @router.get("/settings/alerts", response_model=AlertSettings, dependencies=[Depends(admin)])
 def get_alerts(db: Session = Depends(get_db)):
-    return _get_setting(db, "alerts", {"manager_emails": [], "google_chat_webhook": None})
+    return _get_setting(
+        db, "alerts",
+        {"manager_emails": [], "google_chat_webhook": None, "block_customer_email": False, "mute_alert_emails": False},
+    )
 
 
 DEFAULT_ASSIGNMENT = {"enabled": True, "strategy": "least_loaded"}
