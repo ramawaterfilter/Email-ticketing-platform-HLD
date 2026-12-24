@@ -1843,6 +1843,8 @@ export interface components {
             role?: ("admin" | "manager" | "executive") | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Is Available */
+            is_available?: boolean | null;
             /** Store Ids */
             store_ids?: number[] | null;
             /** Max Open Tickets */
@@ -3271,7 +3273,9 @@ export interface operations {
     };
     dashboard_api_v1_dashboard_get: {
         parameters: {
-            query?: never;
+            query?: {
+                store_id?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3285,6 +3289,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

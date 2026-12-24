@@ -247,3 +247,19 @@ def test_sla_policy_and_settings_roundtrip(login, db):
     assert ok.status_code == 200
     assert admin.put("/api/v1/settings/alerts",
                      json={"manager_emails": ["ops@x.com"], "google_chat_webhook": None}).status_code == 200
+
+
+def test_dashboard_can_be_limited_to_one_store(login, db):
+    store, mailbox = seed(db)
+    other = make_store(db, "Store B")
+    make_ticket(db, store, mailbox, status="open", assignee_id=None)
+    make_ticket(db, other, mailbox, status="open", assignee_id=None)
+    admin = login(BOSS)
+    assert admin.get("/api/v1/dashboard").json()["unassigned"] == 2
+    assert admin.get(f"/api/v1/dashboard?store_id={other.id}").json()["unassigned"] == 1
+
+
+def test_an_admin_can_mark_an_executive_unavailable(login, db):
+    agent = make_exec(db, "agent@example.com")
+    r = login(BOSS).patch(f"/api/v1/users/{agent.id}", json={"is_available": False})
+    assert r.status_code == 200 and r.json()["is_available"] is False

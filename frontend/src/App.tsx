@@ -12,6 +12,7 @@ import {
   Loader,
   Menu,
   NavLink,
+  Select,
   Text,
   Tooltip,
   useComputedColorScheme,
@@ -45,6 +46,7 @@ import { useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 import { api, ApiError, useMe, type User } from "./api";
+import { ActiveStoreProvider, useActiveStore } from "./activeStore";
 import Board from "./pages/Board";
 import Ai from "./pages/Ai";
 import Canned from "./pages/Canned";
@@ -184,6 +186,24 @@ function UserMenu({ user }: { user: User }) {
   );
 }
 
+/** Picks the store the inbox, board and reports show. Hidden when there is nothing to switch between. */
+function StoreSwitcher({ fullWidth = false }: { fullWidth?: boolean }) {
+  const { storeId, setStoreId, stores } = useActiveStore();
+  if (stores.length <= 1) return null;
+  return (
+    <Select
+      size="sm"
+      w={fullWidth ? "100%" : 180}
+      aria-label="Active store"
+      leftSection={<IconBuildingStore size={16} />}
+      value={storeId ? String(storeId) : "all"}
+      onChange={(v) => setStoreId(v && v !== "all" ? Number(v) : null)}
+      allowDeselect={false}
+      data={[{ value: "all", label: "All stores" }, ...stores.map((s) => ({ value: String(s.id), label: s.name }))]}
+    />
+  );
+}
+
 function Shell({ user }: { user: User }) {
   const { pathname } = useLocation();
   const active = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
@@ -245,6 +265,9 @@ function Shell({ user }: { user: User }) {
             <Brand />
           </Group>
           <Group gap="sm" wrap="nowrap">
+            <Box visibleFrom="md">
+              <StoreSwitcher />
+            </Box>
             <SyncStatus />
             <Button
               component="a"
@@ -326,6 +349,12 @@ function Shell({ user }: { user: User }) {
       </AppShell.Navbar>
 
       <AppShell.Main>
+        {/* No room in a small header: there the switcher sits on top of the pages it affects. */}
+        {["/", "/board", "/reports"].includes(pathname) && (
+          <Box hiddenFrom="md" mb="sm">
+            <StoreSwitcher fullWidth />
+          </Box>
+        )}
         <Outlet />
       </AppShell.Main>
       <PolicyChat />
@@ -360,7 +389,16 @@ export default function App() {
       {import.meta.env.DEV && <Agentation />}
       <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-      <Route element={user ? <Shell user={user} /> : <Navigate to="/login" replace />}>
+      <Route element={
+          user ? (
+            <ActiveStoreProvider user={user}>
+              <Shell user={user} />
+            </ActiveStoreProvider>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      >
         <Route index element={<Inbox />} />
         <Route path="tickets/:id" element={<TicketView />} />
         <Route path="admin/kb" element={<Kb />} /> {/* any signed-in user can view; edits gated inside */}
