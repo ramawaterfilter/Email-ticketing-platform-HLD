@@ -928,6 +928,16 @@ export interface components {
             manager_emails?: string[];
             /** Google Chat Webhook */
             google_chat_webhook?: string | null;
+            /**
+             * Block Customer Email
+             * @default false
+             */
+            block_customer_email: boolean;
+            /**
+             * Mute Alert Emails
+             * @default false
+             */
+            mute_alert_emails: boolean;
         };
         /** AssignmentSettings */
         AssignmentSettings: {
