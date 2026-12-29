@@ -6,7 +6,10 @@ document re-chunks it (embeddings are filled in by the worker).
 
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -39,6 +42,44 @@ def ask(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depends(curre
     except Exception as exc:  # noqa: BLE001 - surface provider errors to the user
         raise ApiError(502, "assistant_failed", f"The assistant could not answer: {str(exc)[:200]}")
     return KbAskOut(answer=answer, sources=sources)
+
+
+@ask_router.post("/kb/ask/stream")
+def ask_stream(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depends(current_user)):
+    """The same answer as /kb/ask, sent while it is being written.
+
+    Server-sent events: one {"sources": [...]}, then {"text": "..."} pieces, and {"error": "..."} if
+    the provider fails halfway. A failure before the first piece is an ordinary error response.
+    """
+    from ..llm import _chat_stream, kb_question_prompt
+
+    try:
+        cfg, system_text, sources = kb_question_prompt(db, body.question)
+        db.commit()  # give the database connection back before the slow part
+        pieces = _chat_stream(cfg, system_text, body.question)
+        first = next(pieces, "")
+    except RuntimeError as exc:
+        if str(exc) != "not_configured":
+            raise ApiError(502, "assistant_failed", f"The assistant could not answer: {str(exc)[:200]}") from exc
+        raise ApiError(400, "not_configured", "The AI assistant is not configured yet.") from exc
+    except Exception as exc:  # noqa: BLE001 - surface provider errors to the user
+        raise ApiError(502, "assistant_failed", f"The assistant could not answer: {str(exc)[:200]}") from exc
+
+    def events():
+        def event(data: dict) -> str:
+            return f"data: {json.dumps(data)}\n\n"
+
+        yield event({"sources": sources})
+        yield event({"text": first})
+        try:
+            for piece in pieces:
+                yield event({"text": piece})
+        except Exception as exc:  # noqa: BLE001 - the response has started, so report it in the stream
+            yield event({"error": f"The answer was cut off: {str(exc)[:200]}"})
+
+    # text/event-stream makes Caddy pass each piece on at once instead of buffering it.
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
 
 MAX_UPLOAD = 10 * 1024 * 1024  # 10 MB
 

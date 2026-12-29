@@ -2488,6 +2488,46 @@
         }
       }
     },
+    "/api/v1/kb/ask/stream": {
+      "post": {
+        "tags": [
+          "kb"
+        ],
+        "summary": "Ask Stream",
+        "description": "The same answer as /kb/ask, sent while it is being written.\n\nServer-sent events: one {\"sources\": [...]}, then {\"text\": \"...\"} pieces, and {\"error\": \"...\"} if\nthe provider fails halfway. A failure before the first piece is an ordinary error response.",
+        "operationId": "ask_stream_api_v1_kb_ask_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KbAskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/canned": {
       "get": {
         "tags": [
@@ -3539,6 +3579,17 @@
             ],
             "title": "Apply Priority"
           },
+          "fast": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fast"
+          },
           "embedding_model": {
             "anyOf": [
               {
@@ -3626,6 +3677,10 @@
             "type": "boolean",
             "title": "Apply Priority"
           },
+          "fast": {
+            "type": "boolean",
+            "title": "Fast"
+          },
           "embedding_model": {
             "anyOf": [
               {
@@ -3660,6 +3715,7 @@
           "base_url",
           "configured",
           "apply_priority",
+          "fast",
           "embedding_model",
           "embedding_base_url",
           "embedding_configured"

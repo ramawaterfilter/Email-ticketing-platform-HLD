@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time as dtime, timezone
 from zoneinfo import ZoneInfo
 
@@ -82,20 +83,23 @@ def run_sla_once() -> None:
             db.rollback()
 
 
-SUGGESTIONS_PER_TICK = 10
+SUGGESTIONS_PER_TICK = 8  # small, so that new requests get their turn soon
+DRAFTS_AT_ONCE = 3
+AI_POLL_SECONDS = 3  # how soon a requested draft is picked up
 
 
 def run_suggestions_once(factory=None) -> int:
-    """Fill in pending LLM suggestions. Returns how many were processed this tick."""
+    """Fill in pending LLM suggestions, several at a time. Returns how many were processed."""
     from .llm import build_suggester, generate_suggestion
     from .models import Suggestion
 
-    done = 0
     with SessionLocal() as db:
-        pending = db.scalars(
-            select(Suggestion).where(Suggestion.status == "pending").order_by(Suggestion.id).limit(SUGGESTIONS_PER_TICK)
+        # Newest first: a draft someone just asked for by opening a ticket must not wait for a backlog.
+        ids = db.scalars(
+            select(Suggestion.id).where(Suggestion.status == "pending").order_by(Suggestion.id.desc())
+            .limit(SUGGESTIONS_PER_TICK)
         ).all()
-        if not pending:
+        if not ids:
             return 0
         try:
             suggester = (factory or (lambda: build_suggester(db)))()  # one client per tick, from saved config
@@ -104,10 +108,17 @@ def run_suggestions_once(factory=None) -> int:
             return 0
         if suggester is None:  # no provider configured
             return 0
-        for suggestion in pending:
+
+    def draft(suggestion_id: int) -> bool:
+        with SessionLocal() as db:  # sessions are not shared between threads
+            suggestion = db.get(Suggestion, suggestion_id)
+            if suggestion is None:  # its ticket was deleted meanwhile
+                return False
             generate_suggestion(db, suggestion, suggester)
-            done += 1
-    return done
+            return True
+
+    with ThreadPoolExecutor(max_workers=DRAFTS_AT_ONCE) as pool:
+        return sum(pool.map(draft, ids))
 
 
 def run_kb_embeddings_once() -> int:
@@ -141,7 +152,7 @@ def _ai_loop() -> None:  # pragma: no cover - the loop itself is not unit-tested
                 job()
             except Exception:  # noqa: BLE001 - keep the thread alive; the next round retries
                 log.exception("%s failed", job.__name__)
-        time.sleep(SYNC_EVERY_SECONDS)
+        time.sleep(AI_POLL_SECONDS)
 
 
 def main() -> None:  # pragma: no cover - the loop itself is not unit-tested

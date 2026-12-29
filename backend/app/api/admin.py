@@ -285,6 +285,7 @@ def get_llm(db: Session = Depends(get_db)):
         base_url=v.get("base_url"),
         configured=cfg is not None,
         apply_priority=v.get("apply_priority", True),
+        fast=v.get("fast", True),
         embedding_model=v.get("embedding_model") or None,
         embedding_base_url=v.get("embedding_base_url") or None,
         embedding_configured=bool(v.get("embedding_api_key_enc")),
@@ -329,6 +330,8 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
         v["api_key_enc"] = encrypt(key) if key else None
     if body.apply_priority is not None:
         v["apply_priority"] = body.apply_priority
+    if body.fast is not None:
+        v["fast"] = body.fast
     if body.embedding_model is not None:  # "" turns semantic retrieval off
         v["embedding_model"] = body.embedding_model.strip() or None
     if body.embedding_base_url is not None:
@@ -336,7 +339,7 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
     if body.embedding_api_key is not None:  # None = keep; "" = clear
         key = body.embedding_api_key.strip()
         v["embedding_api_key_enc"] = encrypt(key) if key else None
-    if any(v.get(k) != old.get(k) for k in v if k != "apply_priority"):
+    if any(v.get(k) != old.get(k) for k in v if k not in ("apply_priority", "fast")):
         _require_working_embeddings(db, v)
     # Never log key values — only whether they changed.
     log_audit(db, actor, "llm.settings", target_type="setting", target_id="llm",

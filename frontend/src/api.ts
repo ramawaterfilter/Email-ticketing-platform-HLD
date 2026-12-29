@@ -96,7 +96,7 @@ export const useSuggestion = (ticketId: number) =>
     queryKey: ["suggestion", ticketId],
     queryFn: () => api<Suggestion | null>(`/tickets/${ticketId}/suggestion`),
     // Suggestions are generated asynchronously; keep polling while one is still pending.
-    refetchInterval: (q) => (q.state.data?.status === "pending" ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.status === "pending" ? 2000 : false),
   });
 
 /** The AI's bullet summary of a thread. `version` changes when a mail joins the thread, which asks

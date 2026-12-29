@@ -25,6 +25,7 @@ type LlmSettings = {
   base_url: string | null;
   configured: boolean;
   apply_priority: boolean;
+  fast: boolean;
   embedding_model: string | null;
   embedding_base_url: string | null;
   embedding_configured: boolean;
@@ -48,6 +49,7 @@ export default function Ai() {
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [applyPriority, setApplyPriority] = useState(true);
+  const [fast, setFast] = useState(true);
   const [embeddingModel, setEmbeddingModel] = useState("");
   const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState("");
   const [embeddingKey, setEmbeddingKey] = useState("");
@@ -59,6 +61,7 @@ export default function Ai() {
       setModel(current.data.model ?? "");
       setBaseUrl(current.data.base_url ?? "");
       setApplyPriority(current.data.apply_priority);
+      setFast(current.data.fast);
       setEmbeddingModel(current.data.embedding_model ?? "");
       setEmbeddingBaseUrl(current.data.embedding_base_url ?? "");
     }
@@ -72,6 +75,7 @@ export default function Ai() {
         model: model.trim() || null,
         base_url: provider === "openai" ? baseUrl.trim() || null : null,
         apply_priority: applyPriority,
+        fast,
         embedding_model: embeddingModel.trim(),
         embedding_base_url: embeddingBaseUrl.trim(),
         // Only send keys if the admin typed one, so saving other fields keeps them.
@@ -161,6 +165,12 @@ export default function Ai() {
           />
 
           <Switch
+            label="Fast answers"
+            description="Reasoning models think for a long time before they write. This keeps that short, so chat, drafts and summaries come many times faster. Turn it off if the answers are not careful enough. Has no effect on models that do not think first."
+            checked={fast}
+            onChange={(e) => setFast(e.currentTarget.checked)}
+          />
+          <Switch
             label="Set ticket priority from the AI classification"
             description="Applies the AI's low/normal/high/urgent rating to new tickets. Never overrides a priority an agent set by hand."
             checked={applyPriority}
@@ -170,7 +180,7 @@ export default function Ai() {
           <Divider my="xs" label="Embeddings — semantic search over the knowledge base" labelPosition="left" />
           <TextInput
             label="Embedding model"
-            description="Turns on semantic search over the knowledge base, so a large policy library scales — only the most relevant passages go into each draft. For a local model: run it in Ollama and set the endpoint below to http://localhost:11434/v1. Leave blank to inject whole documents. After changing this, run Reindex on the Knowledge base screen."
+            description="Turns on semantic search over the knowledge base, so a large policy library scales — only the most relevant passages go into each draft. For a local model: run it in Ollama and set the endpoint below to http://localhost:11434/v1. Leave blank to inject whole documents. After a change the documents are embedded again by themselves."
             placeholder="e.g. mxbai-embed-large (Ollama) or text-embedding-3-small (OpenAI)"
             value={embeddingModel}
             onChange={(e) => setEmbeddingModel(e.currentTarget.value)}

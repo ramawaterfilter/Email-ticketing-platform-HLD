@@ -882,6 +882,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kb/ask/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Stream
+         * @description The same answer as /kb/ask, sent while it is being written.
+         *
+         *     Server-sent events: one {"sources": [...]}, then {"text": "..."} pieces, and {"error": "..."} if
+         *     the provider fails halfway. A failure before the first piece is an ordinary error response.
+         */
+        post: operations["ask_stream_api_v1_kb_ask_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/canned": {
         parameters: {
             query?: never;
@@ -1227,6 +1250,8 @@ export interface components {
             api_key?: string | null;
             /** Apply Priority */
             apply_priority?: boolean | null;
+            /** Fast */
+            fast?: boolean | null;
             /** Embedding Model */
             embedding_model?: string | null;
             /** Embedding Base Url */
@@ -1246,6 +1271,8 @@ export interface components {
             configured: boolean;
             /** Apply Priority */
             apply_priority: boolean;
+            /** Fast */
+            fast: boolean;
             /** Embedding Model */
             embedding_model: string | null;
             /** Embedding Base Url */
@@ -3619,6 +3646,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KbAskOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_stream_api_v1_kb_ask_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbAskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
