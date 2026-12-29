@@ -421,3 +421,57 @@ def test_kb_upload_extracts_file_text(login, db):
     # empty / unreadable file is rejected
     bad = admin.post("/api/v1/kb/upload", data={"title": "x"}, files={"file": ("e.txt", b"   ", "text/plain")})
     assert bad.status_code == 400 and bad.json()["code"] == "no_text"
+
+
+def _openai_client(calls, reply, *, rejects):
+    """A stand-in OpenAI client whose model refuses the parameters named in `rejects`."""
+    from types import SimpleNamespace as NS
+
+    def create(**kw):
+        calls.append(kw)
+        for name, message in rejects.items():
+            if name in kw:
+                raise RuntimeError(message)
+        return NS(choices=[NS(message=NS(content=reply))])
+
+    return NS(chat=NS(completions=NS(create=create)))
+
+
+NEEDS_NEW_NAME = "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."
+
+
+def test_models_that_want_max_completion_tokens_work(monkeypatch):
+    import openai
+
+    from app import llm
+
+    calls = []
+    reply = '{"suggested_reply": "Hello"}'
+    fake = _openai_client(calls, reply, rejects={"max_tokens": NEEDS_NEW_NAME})
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: fake)
+
+    assert llm._chat_text(llm.LlmConfig("openai", "new-model", None, "k"), "system", "question") == reply
+    assert "max_tokens" not in calls[-1] and calls[-1]["max_completion_tokens"] == 4000
+
+    result = llm.OpenAISuggester("k", None, "new-model").suggest(system=[{"type": "text", "text": "s"}], user_text="u")
+    assert result.suggested_reply == "Hello"
+    assert calls[-1]["max_completion_tokens"] == 8000 and "response_format" in calls[-1]
+
+
+def test_other_providers_keep_max_tokens_and_other_errors_are_not_retried(monkeypatch):
+    import openai
+    import pytest
+
+    from app import llm
+
+    cfg = llm.LlmConfig("openai", "nvidia/x", "https://example.com/v1", "k")
+    calls = []
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: _openai_client(calls, "ok", rejects={}))
+    assert llm._chat_text(cfg, "s", "q") == "ok"
+    assert len(calls) == 1 and calls[0]["max_tokens"] == 4000
+
+    calls.clear()
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: _openai_client(calls, "ok", rejects={"max_tokens": "Invalid API key"}))
+    with pytest.raises(RuntimeError, match="Invalid API key"):
+        llm._chat_text(cfg, "s", "q")
+    assert len(calls) == 1
