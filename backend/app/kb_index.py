@@ -12,7 +12,7 @@ import logging
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select, true
+from sqlalchemy import and_, delete, not_, select, true
 from sqlalchemy.orm import Session
 
 from .models import KbChunk, KbDocument, Setting
@@ -96,6 +96,17 @@ class Embedder:
         return [d.embedding for d in resp.data]
 
 
+def embedded_with(model: str | None):
+    """SQL condition: the chunk has a vector the given model can search.
+
+    Vectors from different models cannot be compared, so after a model change the old ones count as
+    missing. With no model configured, any vector counts.
+    """
+    if model is None:
+        return KbChunk.embedding.is_not(None)
+    return and_(KbChunk.embedding.is_not(None), KbChunk.model.is_not_distinct_from(model))
+
+
 def get_embedder(db: Session) -> Embedder | None:
     cfg = get_embed_config(db)
     return Embedder(cfg) if cfg else None
@@ -176,12 +187,13 @@ def reindex_all(db: Session) -> int:
 
 
 def embed_pending_chunks(db: Session, limit: int = 200) -> int:
-    """Embed chunks that have no vector yet. Returns how many were embedded this call."""
+    """Embed chunks that have no vector from the current model: new ones, and all of them after the
+    embedding model was changed. Returns how many were embedded this call."""
     embedder = get_embedder(db)
     if embedder is None:
         return 0
     pending = db.scalars(
-        select(KbChunk).where(KbChunk.embedding.is_(None)).order_by(KbChunk.id).limit(limit)
+        select(KbChunk).where(not_(embedded_with(embedder.model))).order_by(KbChunk.id).limit(limit)
     ).all()
     if not pending:
         return 0
@@ -222,7 +234,7 @@ def retrieve(
         # Chunks stay stored when a document is switched off (so switching it back on is instant),
         # which means the on/off flag has to be checked here, on the document itself.
         .join(KbDocument, KbDocument.id == KbChunk.document_id)
-        .where(scope_filter, KbChunk.embedding.is_not(None), KbDocument.is_active.is_(True))
+        .where(scope_filter, embedded_with(embedder.model), KbDocument.is_active.is_(True))
         .order_by(KbChunk.embedding.cosine_distance(query_vec))
         .limit(k)
     ).all()

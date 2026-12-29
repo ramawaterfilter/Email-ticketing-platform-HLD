@@ -182,3 +182,47 @@ def test_build_prompt_falls_back_to_whole_kb_when_off(monkeypatch):
         db.commit()
         _system, _user, meta = build_prompt(db, ticket, store)
         assert meta["retrieval"] == "whole"
+
+
+def test_changing_the_embedding_model_re_embeds_everything(monkeypatch):
+    class OtherEmbedder:
+        model = "other-embed"
+
+        def embed(self, texts, input_type="passage"):
+            return [[1.0, float(len(t))] for t in texts]  # a different vector size, as real models have
+
+    _use_fake_embedder(monkeypatch)
+    with SessionLocal() as db:
+        store = make_store(db)
+        doc = KbDocument(store_id=store.id, title="Refunds", body_text="Customers can get a refund.")
+        db.add(doc)
+        db.flush()
+        reindex_document(db, doc)
+        db.commit()
+        assert embed_pending_chunks(db) == 1
+        assert embed_pending_chunks(db) == 0  # nothing to do while the model stays the same
+
+        monkeypatch.setattr(kb_index, "get_embedder", lambda _db: OtherEmbedder())
+        _text, used = retrieve(db, store.id, "refund", OtherEmbedder())
+        assert used == []  # old vectors are ignored, not compared (the caller then uses the whole KB)
+
+        assert embed_pending_chunks(db) == 1
+        assert {c.model for c in db.query(KbChunk)} == {"other-embed"}
+        _text, used = retrieve(db, store.id, "refund", OtherEmbedder())
+        assert [d["title"] for d in used] == ["Refunds"]
+
+
+def test_progress_counts_only_vectors_from_the_current_model(login, monkeypatch):
+    with SessionLocal() as db:
+        doc = KbDocument(title="Refunds", body_text="Customers can get a refund.")
+        db.add(doc)
+        db.flush()
+        db.add(KbChunk(document_id=doc.id, title="Refunds", ordinal=0, body="x", embedding=[1.0], model="old"))
+        db.commit()
+
+    def embedded(model):
+        cfg = kb_index.EmbedConfig(None, "k", model) if model else None
+        monkeypatch.setattr(kb_index, "get_embed_config", lambda _db: cfg)
+        return login("boss@example.com").get("/api/v1/kb").json()[0]["embedded"]
+
+    assert (embedded("old"), embedded("new"), embedded(None)) == (1, 0, 1)
