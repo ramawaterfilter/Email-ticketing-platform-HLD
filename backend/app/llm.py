@@ -90,6 +90,20 @@ class AnthropicSuggester:
         return response.parsed_output
 
 
+def _openai_chat(client, model: str, messages: list[dict], limit: int, **extra):
+    """One chat completion with an output limit, on any OpenAI-compatible provider.
+
+    Newer OpenAI models reject max_tokens and want max_completion_tokens; most other providers only
+    know max_tokens. Nothing says in advance which one applies, so go by the provider's own error.
+    """
+    try:
+        return client.chat.completions.create(model=model, messages=messages, max_tokens=limit, **extra)
+    except Exception as exc:  # noqa: BLE001 - anything but this one complaint goes to the caller
+        if "max_completion_tokens" not in str(exc):
+            raise
+    return client.chat.completions.create(model=model, messages=messages, max_completion_tokens=limit, **extra)
+
+
 class OpenAISuggester:
     """Any OpenAI-compatible endpoint (OpenAI, NVIDIA NIM, OpenRouter, Groq, Ollama, …).
 
@@ -108,11 +122,9 @@ class OpenAISuggester:
         messages = [{"role": "system", "content": system_text}, {"role": "user", "content": user_text}]
         # 8k headroom: reasoning models spend part of the budget thinking before the JSON.
         try:
-            resp = self._client.chat.completions.create(
-                model=self._model, messages=messages, response_format={"type": "json_object"}, max_tokens=8000
-            )
+            resp = _openai_chat(self._client, self._model, messages, 8000, response_format={"type": "json_object"})
         except Exception:  # noqa: BLE001 - some providers reject response_format; the prompt still asks for JSON
-            resp = self._client.chat.completions.create(model=self._model, messages=messages, max_tokens=8000)
+            resp = _openai_chat(self._client, self._model, messages, 8000)
         content = resp.choices[0].message.content or ""
         if not content.strip():
             raise ValueError("the model returned no content (try a larger model or a non-reasoning one)")
@@ -232,11 +244,9 @@ def _chat_text(cfg: LlmConfig, system_text: str, user_text: str) -> str:
         from openai import OpenAI
 
         client = OpenAI(api_key=cfg.api_key, base_url=cfg.base_url or None, timeout=CHAT_TIMEOUT, max_retries=0)
-        resp = client.chat.completions.create(
-            model=cfg.model,
-            messages=[{"role": "system", "content": system_text}, {"role": "user", "content": user_text}],
-            max_tokens=4000,  # reasoning models spend part of the budget thinking before answering
-        )
+        messages = [{"role": "system", "content": system_text}, {"role": "user", "content": user_text}]
+        # Reasoning models spend part of the budget thinking before answering.
+        resp = _openai_chat(client, cfg.model, messages, 4000)
         return (resp.choices[0].message.content or "").strip()
     import anthropic
 
