@@ -43,6 +43,14 @@ def ask(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depends(curre
 MAX_UPLOAD = 10 * 1024 * 1024  # 10 MB
 
 
+def _embedded(db: Session):
+    """Condition for counting chunks that are ready for search with the current embedding model."""
+    from ..kb_index import embedded_with, get_embed_config
+
+    cfg = get_embed_config(db)
+    return embedded_with(cfg.model if cfg else None)
+
+
 def _out(d: KbDocument, chunks: int = 0, embedded: int = 0) -> KbDocumentOut:
     return KbDocumentOut(
         id=d.id,
@@ -60,7 +68,7 @@ def _out(d: KbDocument, chunks: int = 0, embedded: int = 0) -> KbDocumentOut:
 
 def _count_for(db: Session, doc_id: int) -> tuple[int, int]:
     row = db.execute(
-        select(func.count(), func.count(KbChunk.embedding)).where(KbChunk.document_id == doc_id)
+        select(func.count(), func.count().filter(_embedded(db))).where(KbChunk.document_id == doc_id)
     ).one()
     return int(row[0]), int(row[1])
 
@@ -76,7 +84,7 @@ def list_docs(db: Session = Depends(get_db)):
     counts = {
         did: (int(total), int(emb))
         for did, total, emb in db.execute(
-            select(KbChunk.document_id, func.count(), func.count(KbChunk.embedding)).group_by(KbChunk.document_id)
+            select(KbChunk.document_id, func.count(), func.count().filter(_embedded(db))).group_by(KbChunk.document_id)
         ).all()
     }
     return [_out(d, *counts.get(d.id, (0, 0))) for d in docs]
