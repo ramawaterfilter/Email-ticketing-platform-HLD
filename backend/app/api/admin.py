@@ -291,12 +291,36 @@ def get_llm(db: Session = Depends(get_db)):
     )
 
 
+def _require_working_embeddings(db: Session, value: dict) -> None:
+    """Refuse AI settings under which knowledge base search would stop working.
+
+    The embedding model often runs on the chat provider's endpoint and key, so changing only the
+    chat side can break it without anyone noticing.
+    """
+    from ..kb_index import embedding_problem, get_embed_config
+
+    cfg = get_embed_config(db, value)
+    if cfg is None:  # semantic search is off, or there is no key at all
+        return
+    problem = embedding_problem(cfg)
+    if problem:
+        shared = not value.get("embedding_base_url")
+        fix = (
+            "The embedding model uses the chat provider because its own endpoint is blank. Set the embedding "
+            "endpoint, choose an embedding model this provider has, or clear the embedding model."
+            if shared
+            else "Correct the embedding settings, or clear the embedding model to save without semantic search."
+        )
+        raise ApiError(400, "embedding_incompatible", f"Nothing was saved. {problem} {fix}")
+
+
 @router.put("/settings/llm", response_model=LlmSettingsOut)
 def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser = Depends(admin)):
     from ..crypto import encrypt
 
     row = db.get(Setting, "llm")
-    v = dict(row.value) if row and row.value else {}
+    old = dict(row.value) if row and row.value else {}
+    v = dict(old)
     v["provider"] = body.provider
     v["model"] = (body.model or "").strip() or None
     v["base_url"] = (body.base_url or "").strip() or None
@@ -312,6 +336,8 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
     if body.embedding_api_key is not None:  # None = keep; "" = clear
         key = body.embedding_api_key.strip()
         v["embedding_api_key_enc"] = encrypt(key) if key else None
+    if any(v.get(k) != old.get(k) for k in v if k != "apply_priority"):
+        _require_working_embeddings(db, v)
     # Never log key values — only whether they changed.
     log_audit(db, actor, "llm.settings", target_type="setting", target_id="llm",
               summary="Updated AI provider settings", provider=v.get("provider"), model=v.get("model"),

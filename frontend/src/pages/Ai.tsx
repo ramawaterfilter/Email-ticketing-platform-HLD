@@ -65,6 +65,7 @@ export default function Ai() {
   }, [current.data]);
 
   const save = useMutation({
+    onMutate: () => setTestResult(null), // it describes the previous settings
     mutationFn: () =>
       api("/settings/llm", "PUT", {
         provider,
@@ -197,7 +198,21 @@ export default function Ai() {
             </>
           )}
 
-          {save.isError && <Alert color="red">{(save.error as Error).message}</Alert>}
+          {save.isPending && embeddingModel.trim() && (
+            <Text size="xs" c="dimmed">
+              Checking that the embedding model works with these settings…
+            </Text>
+          )}
+          {save.isError && (
+            <Alert color="red" title="Settings not saved" withCloseButton onClose={() => save.reset()}>
+              {(save.error as Error).message.replace(/^Nothing was saved\. /, "")}
+            </Alert>
+          )}
+          {save.isSuccess && !testResult && (
+            <Alert color="green" withCloseButton onClose={() => save.reset()}>
+              Settings saved.
+            </Alert>
+          )}
           {testResult && <Alert color={testResult.startsWith("✓") ? "green" : "red"}>{testResult}</Alert>}
 
           <Group justify="space-between">

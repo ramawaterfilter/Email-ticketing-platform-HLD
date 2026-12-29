@@ -55,11 +55,12 @@ class EmbedConfig:
     model: str
 
 
-def get_embed_config(db: Session) -> EmbedConfig | None:
+def get_embed_config(db: Session, value: dict | None = None) -> EmbedConfig | None:
     """Embedding credentials. Embeddings can use their own endpoint/key (e.g. OpenAI)
-    while chat uses another provider; if none is set, they reuse the chat provider's."""
-    row = db.get(Setting, "llm")
-    v = row.value if row and row.value else {}
+    while chat uses another provider; if none is set, they reuse the chat provider's.
+    Pass `value` to see what settings that are not saved yet would give."""
+    row = db.get(Setting, "llm") if value is None else None
+    v = value if value is not None else (row.value if row and row.value else {})
     model = (v.get("embedding_model") or "").strip()
     if not model:
         return None
@@ -70,7 +71,7 @@ def get_embed_config(db: Session) -> EmbedConfig | None:
         return EmbedConfig(base_url, decrypt(v["embedding_api_key_enc"]), model)
     from .llm import get_config  # fall back to the chat provider's key + endpoint
 
-    cfg = get_config(db)
+    cfg = get_config(db, value)
     if cfg is None:
         return None
     return EmbedConfig(base_url or cfg.base_url, cfg.api_key, model)
@@ -81,10 +82,10 @@ def embeddings_enabled(db: Session) -> bool:
 
 
 class Embedder:
-    def __init__(self, cfg: EmbedConfig):
+    def __init__(self, cfg: EmbedConfig, **client_options):
         from openai import OpenAI
 
-        self._client = OpenAI(api_key=cfg.api_key, base_url=cfg.base_url or None)
+        self._client = OpenAI(api_key=cfg.api_key, base_url=cfg.base_url or None, **client_options)
         self.model = cfg.model
         # NVIDIA NIM embedding models require an input_type (query vs passage); OpenAI etc. do not.
         self._nvidia = "nvidia" in (cfg.base_url or "").lower() or cfg.model.lower().startswith("nvidia/")
@@ -109,6 +110,28 @@ def embedded_with(model: str | None):
 def get_embedder(db: Session) -> Embedder | None:
     cfg = get_embed_config(db)
     return Embedder(cfg) if cfg else None
+
+
+def embedding_problem(cfg: EmbedConfig) -> str | None:
+    """Try the embedding model once. Returns None when it works, else what is wrong, for the admin."""
+    import openai
+
+    where = cfg.base_url or "OpenAI"
+    try:
+        # A local model may have to be loaded first, hence the patience.
+        vectors = Embedder(cfg, timeout=40, max_retries=0).embed(["connection test"])
+        return None if vectors and vectors[0] else f"{where} returned no embedding for “{cfg.model}”."
+    except openai.NotFoundError:
+        return f"{where} has no embedding model called “{cfg.model}”."
+    except (openai.AuthenticationError, openai.PermissionDeniedError):
+        return f"{where} rejected the API key used for the embedding model “{cfg.model}”."
+    except openai.APIConnectionError:  # includes timeouts
+        hint = ""
+        if "localhost" in where or "127.0.0.1" in where:
+            hint = " On the server, reach Ollama at http://host.docker.internal:11434/v1 instead of localhost."
+        return f"The embedding endpoint {where} did not answer. Check the address and that it is running.{hint}"
+    except Exception as exc:  # noqa: BLE001 - whatever the provider says, the admin should see it
+        return f"{where} could not run the embedding model “{cfg.model}”: {str(exc)[:200]}"
 
 
 # ---- indexing ----

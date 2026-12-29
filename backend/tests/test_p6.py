@@ -30,3 +30,73 @@ def test_audit_log_is_admin_only(login, add_user):
     add_user("exec@example.com", role="executive")
     exec_c = login("exec@example.com")
     assert exec_c.get("/api/v1/audit").status_code == 403
+
+
+# ---- AI settings are only saved when the embedding model still works with them ----
+
+
+URL = "/api/v1/settings/llm"
+OLLAMA = {"embedding_model": "mxbai-embed-large", "embedding_base_url": "http://ollama:11434/v1", "embedding_api_key": "x"}
+
+
+def _fake_embeddings(monkeypatch, models):
+    """`models` maps an endpoint to the embedding models it has. Returns the log of checks made."""
+    import httpx2 as httpx
+    import openai
+
+    import app.kb_index as kb_index
+
+    checks = []
+
+    def embed(self, texts, input_type="passage"):
+        checks.append((self.where, self.model))
+        request = httpx.Request("POST", "http://x")
+        if self.where not in models:
+            raise openai.APIConnectionError(request=request)
+        if self.model not in models[self.where]:
+            raise openai.NotFoundError("no such model", response=httpx.Response(404, request=request), body=None)
+        return [[1.0, 2.0]]
+
+    def init(self, cfg, **options):
+        self.where, self.model = cfg.base_url, cfg.model
+
+    monkeypatch.setattr(kb_index.Embedder, "__init__", init)
+    monkeypatch.setattr(kb_index.Embedder, "embed", embed)
+    return checks
+
+
+def test_a_chat_provider_without_the_embedding_model_is_not_saved(login, monkeypatch):
+    checks = _fake_embeddings(monkeypatch, {"http://nvidia/v1": ["nv-embed"], "http://ollama:11434/v1": ["mxbai-embed-large"]})
+    admin = login("boss@example.com")
+    nvidia = {"provider": "openai", "model": "nemotron", "base_url": "http://nvidia/v1", "api_key": "k"}
+    assert admin.put(URL, json={**nvidia, "embedding_model": "nv-embed"}).status_code == 200
+
+    # The embeddings silently shared the chat endpoint, so switching chat would have broken them.
+    r = admin.put(URL, json={"provider": "openai", "model": "gpt", "base_url": "http://openai/v1"})
+    assert r.status_code == 400 and r.json()["code"] == "embedding_incompatible"
+    assert "did not answer" in r.json()["detail"]
+    assert admin.get(URL).json()["model"] == "nemotron"  # nothing changed
+
+    r = admin.put(URL, json={**nvidia, "embedding_model": "mxbai-embed-large"})
+    assert r.status_code == 400 and "has no embedding model called" in r.json()["detail"]
+    assert admin.get(URL).json()["embedding_model"] == "nv-embed"
+
+    # With its own endpoint the embedding model does not depend on the chat provider any more.
+    r = admin.put(URL, json={"provider": "openai", "model": "gpt", "base_url": "http://openai/v1", **OLLAMA})
+    assert r.status_code == 200 and checks[-1] == ("http://ollama:11434/v1", "mxbai-embed-large")
+
+
+def test_embeddings_are_not_checked_when_off_or_when_nothing_relevant_changed(login, monkeypatch):
+    models = {"http://ollama:11434/v1": ["mxbai-embed-large"]}
+    checks = _fake_embeddings(monkeypatch, models)
+    admin = login("boss@example.com")
+    chat = {"provider": "openai", "model": "gpt", "base_url": "http://openai/v1"}
+    assert admin.put(URL, json={**chat, "api_key": "k"}).status_code == 200
+    assert checks == []  # no embedding model set
+
+    assert admin.put(URL, json={**chat, **OLLAMA}).status_code == 200
+    models.clear()  # Ollama goes down
+    assert admin.put(URL, json={**chat, "apply_priority": False}).status_code == 200
+    assert len(checks) == 1  # flipping the priority switch does not depend on Ollama
+    assert admin.put(URL, json={**chat, "model": "gpt-2"}).status_code == 400
+    assert admin.put(URL, json={**chat, "model": "gpt-2", "embedding_model": ""}).status_code == 200

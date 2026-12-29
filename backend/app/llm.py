@@ -171,10 +171,13 @@ class LlmConfig:
     api_key: str
 
 
-def get_config(db: Session) -> LlmConfig | None:
-    """Current LLM config from the settings table, falling back to the env Anthropic key."""
-    row = db.get(Setting, "llm")
-    v = row.value if row and row.value else {}
+def get_config(db: Session, value: dict | None = None) -> LlmConfig | None:
+    """Current LLM config from the settings table, falling back to the env Anthropic key.
+
+    Pass `value` to see what settings that are not saved yet would give.
+    """
+    row = db.get(Setting, "llm") if value is None else None
+    v = value if value is not None else (row.value if row and row.value else {})
     provider = v.get("provider")
     if provider in PROVIDERS and v.get("api_key_enc"):
         from .crypto import decrypt
