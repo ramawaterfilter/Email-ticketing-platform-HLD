@@ -1,5 +1,7 @@
 # Rama Support Desk
 
+Current implementation design: [Consolidated low-level design](docs/LLD.md), covering ticketing, Gmail, SLA, AI drafts, knowledge retrieval, Shopify, and operational limits.
+
 Gmail → tickets → LLM-assisted replies. Design: [docs/HLD.md](docs/HLD.md), [docs/LLD-phase1.md](docs/LLD-phase1.md).
 
 **Status:** Phase 1 complete (milestones 1–5). Done: sign-in, stores and people admin (M1); Gmail sync, ingestion, reconciliation, ticketing, auto-assignment, email→store mapping (M2); ticket inbox, ticket view, replies, internal notes, dark mode (M3); SLA clocks in business hours, escalation and sync-health alerts, manager board, SLA/alerts admin (M4); backfill on connect, sync-health endpoint, production config guard, backups and a deployment guide (M5). Deploy with **[docs/DEPLOY.md](docs/DEPLOY.md)**.
