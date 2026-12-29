@@ -3,10 +3,36 @@ import { IconMessageChatbot, IconSend, IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { api } from "./api";
+import { ApiError } from "./api";
 
 type Source = { id: number; title: string };
 type Msg = { role: "user" | "assistant"; text: string; sources?: Source[] };
+
+type StreamEvent = { sources?: Source[]; text?: string; error?: string };
+
+/** Asks the assistant and hands over each piece of the answer as it arrives. */
+async function streamAnswer(question: string, onEvent: (e: StreamEvent) => void): Promise<void> {
+  const res = await fetch("/api/v1/kb/ask/stream", {
+    method: "POST",
+    headers: { "X-Requested-With": "desk", "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    const detail = typeof data.detail === "string" ? data.detail : "The assistant could not answer";
+    throw new ApiError(res.status, data.code ?? "error", detail);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? ""; // the last piece may be incomplete
+    for (const e of events) onEvent(JSON.parse(e.replace(/^data: /, "")) as StreamEvent);
+  }
+}
 
 /** Floating policy assistant: ask free-text questions, answered from the knowledge base. */
 export default function PolicyChat() {
@@ -15,11 +41,29 @@ export default function PolicyChat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const viewport = useRef<HTMLDivElement>(null);
 
+  const [writing, setWriting] = useState(false); // the answer has started to appear
   const ask = useMutation({
-    mutationFn: (question: string) =>
-      api<{ answer: string; sources: Source[] }>("/kb/ask", "POST", { question }),
-    onSuccess: (r) => setMessages((m) => [...m, { role: "assistant", text: r.answer, sources: r.sources }]),
+    mutationFn: (question: string) => {
+      let answer: Msg | null = null;
+      const show = (next: Msg) => {
+        const isFirst = answer === null;
+        answer = next;
+        setWriting(true);
+        setMessages((m) => [...(isFirst ? m : m.slice(0, -1)), next]);
+      };
+      let sources: Source[] = [];
+      let text = "";
+      return streamAnswer(question, (e) => {
+        if (e.sources) sources = e.sources;
+        if (e.text) text += e.text;
+        if (e.error) text += `\n⚠ ${e.error}`;
+        if (text.trim()) show({ role: "assistant", text, sources });
+      }).then(() => {
+        if (!answer) throw new Error("The assistant returned no answer. Please try again.");
+      });
+    },
     onError: (e: Error) => setMessages((m) => [...m, { role: "assistant", text: `⚠ ${e.message}` }]),
+    onSettled: () => setWriting(false),
   });
 
   useEffect(() => {
@@ -105,7 +149,7 @@ export default function PolicyChat() {
               )}
             </Paper>
           ))}
-          {ask.isPending && (
+          {ask.isPending && !writing && (
             <Group gap={6}>
               <Loader size="xs" />
               <Text c="dimmed" size="sm">

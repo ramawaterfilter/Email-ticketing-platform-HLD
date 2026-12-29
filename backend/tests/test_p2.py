@@ -423,7 +423,7 @@ def test_kb_upload_extracts_file_text(login, db):
     assert bad.status_code == 400 and bad.json()["code"] == "no_text"
 
 
-def _openai_client(calls, reply, *, rejects):
+def _openai_client(calls, reply, *, rejects, base_url=""):
     """A stand-in OpenAI client whose model refuses the parameters named in `rejects`."""
     from types import SimpleNamespace as NS
 
@@ -432,9 +432,12 @@ def _openai_client(calls, reply, *, rejects):
         for name, message in rejects.items():
             if name in kw:
                 raise RuntimeError(message)
+        if kw.get("stream"):  # in two pieces, with an empty one in front as real providers send
+            half = len(reply) // 2
+            return iter([NS(choices=[NS(delta=NS(content=c))]) for c in (None, reply[:half], reply[half:])])
         return NS(choices=[NS(message=NS(content=reply))])
 
-    return NS(chat=NS(completions=NS(create=create)))
+    return NS(base_url=base_url, chat=NS(completions=NS(create=create)))
 
 
 NEEDS_NEW_NAME = "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."
@@ -475,3 +478,114 @@ def test_other_providers_keep_max_tokens_and_other_errors_are_not_retried(monkey
     with pytest.raises(RuntimeError, match="Invalid API key"):
         llm._chat_text(cfg, "s", "q")
     assert len(calls) == 1
+
+
+def test_hidden_thinking_is_kept_short_where_the_provider_allows_it():
+    from app.llm import _openai_chat
+
+    def options(base_url, model, fast=True, rejects=None):
+        calls = []
+        client = _openai_client(calls, "ok", rejects=rejects or {}, base_url=base_url)
+        _openai_chat(client, model, [], 100, fast=fast)
+        return calls
+
+    thinking_off = {"chat_template_kwargs": {"enable_thinking": False}}
+    assert options("https://integrate.api.nvidia.com/v1/", "a")[0]["extra_body"] == thinking_off
+    assert options("https://api.openai.com/v1/", "b")[0]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in options("https://api.openai.com/v1/", "b", fast=False)[0]  # switched off
+    unknown = options("https://api.groq.com/openai/v1/", "c")[0]
+    assert "reasoning_effort" not in unknown and "extra_body" not in unknown
+
+    # A model that takes neither name: both are sorted out once, and remembered for the next call.
+    refuses = {"max_tokens": NEEDS_NEW_NAME, "reasoning_effort": "Unrecognized request argument supplied: reasoning_effort"}
+    assert len(options("https://api.openai.com/v1/", "picky", rejects=refuses)) == 3
+    again = options("https://api.openai.com/v1/", "picky", rejects=refuses)
+    assert len(again) == 1 and again[0]["max_completion_tokens"] == 100
+
+
+def test_chat_answer_is_streamed_with_its_sources(login, monkeypatch):
+    import json
+
+    from app import llm
+
+    cfg = llm.LlmConfig("openai", "m", None, "k")
+    monkeypatch.setattr(llm, "kb_question_prompt", lambda db, q: (cfg, "system", [{"id": 1, "title": "Refunds"}]))
+
+    def pieces(cfg, system, question):
+        yield "30 "
+        yield "days"
+        raise RuntimeError("connection lost")
+
+    monkeypatch.setattr(llm, "_chat_stream", pieces)
+    r = login(BOSS).post("/api/v1/kb/ask/stream", json={"question": "How long?"})
+    assert r.headers["content-type"].startswith("text/event-stream")
+    events = [json.loads(line.removeprefix("data: ")) for line in r.text.split("\n\n") if line]
+    assert events[:3] == [{"sources": [{"id": 1, "title": "Refunds"}]}, {"text": "30 "}, {"text": "days"}]
+    assert "connection lost" in events[3]["error"]
+
+    def broken(cfg, system, question):
+        raise RuntimeError("quota")
+        yield
+
+    monkeypatch.setattr(llm, "_chat_stream", broken)
+    r = login(BOSS).post("/api/v1/kb/ask/stream", json={"question": "How long?"})
+    assert r.status_code == 502 and "quota" in r.json()["detail"]
+
+
+def test_drafts_are_written_several_at_once_newest_first(monkeypatch):
+    import threading
+
+    import app.worker as worker
+
+    monkeypatch.setattr(worker, "DRAFTS_AT_ONCE", 2)
+    monkeypatch.setattr(worker, "SUGGESTIONS_PER_TICK", 2)
+    with SessionLocal() as db:
+        _store, _mailbox, ticket = seed_ticket(db)
+        db.query(Suggestion).delete()
+        for i in range(3):
+            m = Message(ticket_id=ticket.id, mailbox_id=ticket.mailbox_id, direction="inbound", body_text=f"mail {i}")
+            db.add(m)
+            db.flush()
+            db.add(Suggestion(message_id=m.id, ticket_id=ticket.id, store_id=ticket.store_id))
+        db.commit()
+
+    together = threading.Barrier(2, timeout=10)  # breaks unless two drafts really run side by side
+
+    class Both(FakeSuggester):
+        def suggest(self, **kw):
+            together.wait()
+            return super().suggest(**kw)
+
+    assert worker.run_suggestions_once(factory=lambda: Both()) == 2
+    with SessionLocal() as db:
+        assert [s.status for s in db.query(Suggestion).order_by(Suggestion.id)] == ["pending", "ready", "ready"]
+
+
+def test_a_quick_answer_with_made_up_numbers_is_written_again_with_care(monkeypatch):
+    from app import llm
+
+    asked = []
+
+    def chat(cfg, system, prompt):
+        asked.append((cfg.fast, prompt))
+        return "• Order 102345 was delivered on 12 March\n• Next: nothing" if cfg.fast else "• Tap is leaking\n• Next: the agent has to reply"
+
+    monkeypatch.setattr(llm, "_chat_text", chat)
+    cfg = llm.LlmConfig("openai", "m", None, "k")
+    thread = [("CUSTOMER Li", "My tap is leaking since yesterday.")]
+    assert llm.summarize_thread(cfg, "Tap", thread) == ["Tap is leaking", "Next: the agent has to reply"]
+    assert [fast for fast, _ in asked] == [True, False]
+    assert "1 email and nothing else; nobody has replied" in asked[0][1]
+
+    asked.clear()
+    assert len(llm.summarize_thread(cfg, "Order 102345", [("AGENT", "Delivered on 12 March")])) == 2
+    assert len(asked) == 1  # every number is in the thread, so the quick answer stands
+
+    drafts = {True: "It costs 8.99.", False: "I will check the cost."}
+    s = llm.OpenAISuggester("k", None, "m")
+    monkeypatch.setattr(s, "_draft", lambda system, user, fast: SuggestionResult(
+        category="c", priority="normal", sentiment="neutral", language="en", summary="", missing_info=[],
+        suggested_reply=drafts[fast]))
+    policy = [{"type": "text", "text": "No price on file."}]
+    assert s.suggest(system=policy, user_text="cost?").suggested_reply == "I will check the cost."
+    assert s.suggest(system=policy, user_text="Is it 8.99?").suggested_reply == "It costs 8.99."

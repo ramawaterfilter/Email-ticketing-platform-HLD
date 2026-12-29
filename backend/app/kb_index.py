@@ -92,7 +92,10 @@ class Embedder:
 
     def embed(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
         extra = {"extra_body": {"input_type": input_type, "truncate": "END"}} if self._nvidia else {}
-        resp = self._client.embeddings.create(model=self.model, input=texts, **extra)
+        client = self._client
+        if input_type == "query":  # someone is waiting: give up soon, the caller can do without
+            client = client.with_options(timeout=15, max_retries=0)
+        resp = client.embeddings.create(model=self.model, input=texts, **extra)
         return [d.embedding for d in resp.data]
 
 
