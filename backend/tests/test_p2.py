@@ -607,6 +607,11 @@ def test_a_used_up_limit_is_explained_without_the_raw_error():
     assert "frees up" not in explain(LimitReached(OPENAI_429 + "820ms."))
     assert explain(RuntimeError("boom")) == "boom"
 
+    class NotFound(Exception):
+        status_code = 404
+
+    assert "model name" in explain(NotFound("Error code: 404")) and "/v1" in explain(NotFound("Error code: 404"))
+
 
 def test_drafts_wait_for_the_limit_instead_of_failing_for_good(db, monkeypatch):
     import app.worker as worker

@@ -35,7 +35,7 @@ type LlmSettings = {
 // A few common OpenAI-compatible endpoints, shown as hints.
 const PRESETS = [
   { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", model: "gpt-4o" },
-  { label: "NVIDIA NIM", base: "https://integrate.api.nvidia.com/v1", model: "meta/llama-3.1-70b-instruct" },
+  { label: "NVIDIA NIM", base: "https://integrate.api.nvidia.com/v1", model: "nvidia/nemotron-3.5-lightning-30b-a3b" },
   { label: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openai/gpt-4o" },
   { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
   { label: "Local (Ollama)", base: "http://localhost:11434/v1", model: "llama3.1" },

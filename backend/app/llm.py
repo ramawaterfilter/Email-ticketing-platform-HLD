@@ -46,6 +46,11 @@ def is_limit_reached(exc: Exception) -> bool:
 
 def explain(exc: Exception) -> str:
     """An AI provider error in words for the person at the screen."""
+    if getattr(exc, "status_code", None) in (404, 410):  # the bare error is just "Error code: 404"
+        return (
+            "the AI provider does not have this model, or the API base URL is wrong. An admin can check both on "
+            "the AI assistant page: the model name must be exactly the provider's, and the URL usually ends in /v1."
+        )
     if not is_limit_reached(exc):
         return str(exc)[:200]
     wait = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(m?s))?", str(exc))

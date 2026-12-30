@@ -358,7 +358,7 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
 
 @router.post("/settings/llm/test", dependencies=[Depends(admin)])
 def test_llm(db: Session = Depends(get_db)):
-    from ..llm import build_suggester
+    from ..llm import build_suggester, explain
 
     suggester = build_suggester(db)
     if suggester is None:
@@ -370,4 +370,4 @@ def test_llm(db: Session = Depends(get_db)):
         )
         return {"ok": True, "sample": result.suggested_reply[:160]}
     except Exception as exc:  # noqa: BLE001
-        raise ApiError(400, "test_failed", f"The provider rejected the request: {str(exc)[:200]}")
+        raise ApiError(400, "test_failed", f"The provider rejected the request: {explain(exc)}")
