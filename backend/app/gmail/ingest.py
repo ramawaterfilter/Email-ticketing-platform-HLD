@@ -130,9 +130,9 @@ def ingest(db: Session, mailbox: Mailbox, parsed: Parsed) -> Message:
     elif direction == "inbound" and ticket.queue == "customer":
         _apply_inbound_customer(db, ticket, parsed, new_ticket, prior_status)
         # Queue an LLM draft for this message; the worker fills it in (HLD 4.4).
-        from ..llm import is_enabled
+        from ..llm import drafts_for_every_mail
 
-        if not is_bounce and is_enabled(db):
+        if not is_bounce and drafts_for_every_mail(db):
             db.add(Suggestion(message_id=message.id, ticket_id=ticket.id, store_id=ticket.store_id))
     elif direction == "outbound":
         _apply_outbound(db, ticket, parsed)

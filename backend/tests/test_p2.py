@@ -589,3 +589,52 @@ def test_a_quick_answer_with_made_up_numbers_is_written_again_with_care(monkeypa
     policy = [{"type": "text", "text": "No price on file."}]
     assert s.suggest(system=policy, user_text="cost?").suggested_reply == "I will check the cost."
     assert s.suggest(system=policy, user_text="Is it 8.99?").suggested_reply == "It costs 8.99."
+
+
+class LimitReached(Exception):
+    status_code = 429
+
+
+OPENAI_429 = "Error code: 429 - Rate limit reached for gpt in organization org-SECRET on TPM: Used 99332. Please try again in "
+
+
+def test_a_used_up_limit_is_explained_without_the_raw_error():
+    from app.llm import explain
+
+    text = explain(LimitReached(OPENAI_429 + "15h15m37.985s. Visit"))
+    assert "about 15 h 15 min" in text and "billing" in text and "org-SECRET" not in text
+    assert "about 43 min" in explain(LimitReached(OPENAI_429 + "43m20.637s."))
+    assert "frees up" not in explain(LimitReached(OPENAI_429 + "820ms."))
+    assert explain(RuntimeError("boom")) == "boom"
+
+    class NotFound(Exception):
+        status_code = 404
+
+    assert "model name" in explain(NotFound("Error code: 404")) and "/v1" in explain(NotFound("Error code: 404"))
+
+
+def test_drafts_wait_for_the_limit_instead_of_failing_for_good(db, monkeypatch):
+    import app.worker as worker
+
+    monkeypatch.setattr(worker, "_drafting_resumes_at", 0.0)
+    _store, _mailbox, ticket = seed_ticket(db)
+    db.query(Suggestion).delete()
+    message = db.query(Message).filter_by(ticket_id=ticket.id).first()
+    db.add(Suggestion(message_id=message.id, ticket_id=ticket.id, store_id=ticket.store_id))
+    db.commit()
+
+    calls = []
+
+    def limited():
+        calls.append(1)
+        return FakeSuggester(raise_exc=LimitReached(OPENAI_429 + "43m20.637s."))
+
+    assert run_suggestions_once(factory=limited) == 0
+    draft = db.query(Suggestion).one()
+    assert draft.status == "pending" and "limit is used up" in draft.error
+    assert run_suggestions_once(factory=limited) == 0 and len(calls) == 1  # resting, the provider is left alone
+
+    monkeypatch.setattr(worker, "_drafting_resumes_at", 0.0)  # the pause is over and the limit was raised
+    assert run_suggestions_once(factory=lambda: FakeSuggester()) == 1
+    db.expire_all()
+    assert db.query(Suggestion).one().status == "ready" and db.query(Suggestion).one().error is None

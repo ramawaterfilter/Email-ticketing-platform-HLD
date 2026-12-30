@@ -86,13 +86,18 @@ def run_sla_once() -> None:
 SUGGESTIONS_PER_TICK = 8  # small, so that new requests get their turn soon
 DRAFTS_AT_ONCE = 3
 AI_POLL_SECONDS = 3  # how soon a requested draft is picked up
+LIMIT_PAUSE_SECONDS = 300  # how long drafting rests when the provider's usage limit is used up
+_drafting_resumes_at = 0.0  # time.monotonic()
 
 
 def run_suggestions_once(factory=None) -> int:
     """Fill in pending LLM suggestions, several at a time. Returns how many were processed."""
+    global _drafting_resumes_at
     from .llm import build_suggester, generate_suggestion
     from .models import Suggestion
 
+    if time.monotonic() < _drafting_resumes_at:
+        return 0
     with SessionLocal() as db:
         # Newest first: a draft someone just asked for by opening a ticket must not wait for a backlog.
         ids = db.scalars(
@@ -113,12 +118,15 @@ def run_suggestions_once(factory=None) -> int:
         with SessionLocal() as db:  # sessions are not shared between threads
             suggestion = db.get(Suggestion, suggestion_id)
             if suggestion is None:  # its ticket was deleted meanwhile
-                return False
+                return True
             generate_suggestion(db, suggestion, suggester)
-            return True
+            return suggestion.status != "pending"
 
     with ThreadPoolExecutor(max_workers=DRAFTS_AT_ONCE) as pool:
-        return sum(pool.map(draft, ids))
+        written = list(pool.map(draft, ids))
+    if not all(written):  # still pending means the limit is used up: asking every few seconds is no use
+        _drafting_resumes_at = time.monotonic() + LIMIT_PAUSE_SECONDS
+    return sum(written)
 
 
 def run_kb_embeddings_once() -> int:

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -8,7 +8,7 @@ from ..auth import current_user, require_role
 from ..config import settings
 from ..db import get_db
 from ..errors import ApiError
-from ..models import AppUser, AuditLog, Setting, SlaPolicy, Store
+from ..models import AppUser, AuditLog, Setting, SlaPolicy, Store, Suggestion
 from ..schemas import (
     AlertSettings,
     AssignmentSettings,
@@ -286,6 +286,7 @@ def get_llm(db: Session = Depends(get_db)):
         configured=cfg is not None,
         apply_priority=v.get("apply_priority", True),
         fast=v.get("fast", True),
+        draft_every_mail=v.get("draft_every_mail", True),
         embedding_model=v.get("embedding_model") or None,
         embedding_base_url=v.get("embedding_base_url") or None,
         embedding_configured=bool(v.get("embedding_api_key_enc")),
@@ -332,6 +333,11 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
         v["apply_priority"] = body.apply_priority
     if body.fast is not None:
         v["fast"] = body.fast
+    if body.draft_every_mail is not None:
+        v["draft_every_mail"] = body.draft_every_mail
+        if not body.draft_every_mail and old.get("draft_every_mail", True):
+            # Drop the backlog too; a ticket that is opened queues its draft again.
+            db.execute(delete(Suggestion).where(Suggestion.status == "pending"))
     if body.embedding_model is not None:  # "" turns semantic retrieval off
         v["embedding_model"] = body.embedding_model.strip() or None
     if body.embedding_base_url is not None:
@@ -339,7 +345,7 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
     if body.embedding_api_key is not None:  # None = keep; "" = clear
         key = body.embedding_api_key.strip()
         v["embedding_api_key_enc"] = encrypt(key) if key else None
-    if any(v.get(k) != old.get(k) for k in v if k not in ("apply_priority", "fast")):
+    if any(v.get(k) != old.get(k) for k in v if k not in ("apply_priority", "fast", "draft_every_mail")):
         _require_working_embeddings(db, v)
     # Never log key values — only whether they changed.
     log_audit(db, actor, "llm.settings", target_type="setting", target_id="llm",
@@ -352,7 +358,7 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
 
 @router.post("/settings/llm/test", dependencies=[Depends(admin)])
 def test_llm(db: Session = Depends(get_db)):
-    from ..llm import build_suggester
+    from ..llm import build_suggester, explain
 
     suggester = build_suggester(db)
     if suggester is None:
@@ -364,4 +370,4 @@ def test_llm(db: Session = Depends(get_db)):
         )
         return {"ok": True, "sample": result.suggested_reply[:160]}
     except Exception as exc:  # noqa: BLE001
-        raise ApiError(400, "test_failed", f"The provider rejected the request: {str(exc)[:200]}")
+        raise ApiError(400, "test_failed", f"The provider rejected the request: {explain(exc)}")

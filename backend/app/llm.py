@@ -39,6 +39,29 @@ TASK_INSTRUCTIONS = (
 )
 
 
+def is_limit_reached(exc: Exception) -> bool:
+    """The provider refuses because its usage limit is used up (HTTP 429), whichever provider it is."""
+    return getattr(exc, "status_code", None) == 429
+
+
+def explain(exc: Exception) -> str:
+    """An AI provider error in words for the person at the screen."""
+    if getattr(exc, "status_code", None) in (404, 410):  # the bare error is just "Error code: 404"
+        return (
+            "the AI provider does not have this model, or the API base URL is wrong. An admin can check both on "
+            "the AI assistant page: the model name must be exactly the provider's, and the URL usually ends in /v1."
+        )
+    if not is_limit_reached(exc):
+        return str(exc)[:200]
+    wait = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(m?s))?", str(exc))
+    hours, minutes = (int(wait[1] or 0), int(wait[2] or 0)) if wait else (0, 0)
+    when = f" It frees up in about {hours} h {minutes} min." if hours else f" It frees up in about {minutes} min." if minutes else ""
+    return (
+        f"the AI provider's usage limit is used up.{when} An admin can raise the limit in the provider's "
+        "account (billing), or choose another model on the AI assistant page."
+    )
+
+
 def invented_numbers(answer: str, source: str) -> set[str]:
     """Numbers in the answer that its source does not contain: prices, dates, order numbers made up by
     the model. A cheap sign that a quick answer has to be written again with more care."""
@@ -246,6 +269,16 @@ def get_config(db: Session, value: dict | None = None) -> LlmConfig | None:
 
 def is_enabled(db: Session) -> bool:
     return get_config(db) is not None
+
+
+def drafts_for_every_mail(db: Session) -> bool:
+    """Whether new mail gets a draft at once (default), or only when someone opens the ticket.
+
+    Drafting on opening saves the tokens of every mail nobody opens. The priority tag comes with the
+    draft, so it then appears on opening too.
+    """
+    row = db.get(Setting, "llm")
+    return is_enabled(db) and bool((row.value if row and row.value else {}).get("draft_every_mail", True))
 
 
 def priority_auto_enabled(db: Session) -> bool:
@@ -601,9 +634,14 @@ def generate_suggestion(db: Session, suggestion: Suggestion, suggester: Suggeste
         suggestion.status = "ready"
         _apply_ai_priority(db, ticket, result.priority)
     except Exception as exc:  # noqa: BLE001 - the suggestion is an add-on, never a blocker
-        log.exception("suggestion %s failed", suggestion.id)
-        suggestion.error = str(exc)[:500]
-        suggestion.status = "failed"
+        # A used-up limit is not this mail's fault: the draft stays pending and is written later.
+        limited = is_limit_reached(exc)
+        if limited:
+            log.warning("suggestion %s waits: %s", suggestion.id, str(exc)[:300])
+        else:
+            log.exception("suggestion %s failed", suggestion.id)
+        suggestion.error = explain(exc) if limited else str(exc)[:500]
+        suggestion.status = "pending" if limited else "failed"
     db.commit()
     return suggestion
 

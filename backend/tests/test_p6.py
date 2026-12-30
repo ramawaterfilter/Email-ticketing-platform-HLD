@@ -100,3 +100,34 @@ def test_embeddings_are_not_checked_when_off_or_when_nothing_relevant_changed(lo
     assert len(checks) == 1  # flipping the priority switch does not depend on Ollama
     assert admin.put(URL, json={**chat, "model": "gpt-2"}).status_code == 400
     assert admin.put(URL, json={**chat, "model": "gpt-2", "embedding_model": ""}).status_code == 200
+
+
+def test_drafts_can_be_limited_to_tickets_someone_opens(login):
+    from app.db import SessionLocal
+    from app.models import Suggestion, Ticket
+
+    from fakes import build_message
+    from test_m2 import do_ingest, make_address, make_mailbox, make_store
+
+    admin = login("boss@example.com")
+    chat = {"provider": "openai", "model": "gpt", "base_url": "http://openai/v1"}
+    assert admin.put(URL, json={**chat, "api_key": "k"}).json()["draft_every_mail"] is True
+    with SessionLocal() as db:
+        store, mailbox = make_store(db), make_mailbox(db)
+        make_address(db, mailbox, store, "support@store.com", default=True)
+        do_ingest(db, mailbox, build_message("a", thread_id="a"))
+        assert db.query(Suggestion).count() == 1  # as before: every mail
+
+        assert admin.put(URL, json={**chat, "draft_every_mail": False}).json()["draft_every_mail"] is False
+        db.expire_all()
+        assert db.query(Suggestion).count() == 0  # the backlog is dropped
+        do_ingest(db, mailbox, build_message("b", thread_id="b"))
+        assert db.query(Suggestion).count() == 0
+        opened = db.query(Ticket).filter_by(gmail_thread_id="b").one().id
+
+        assert admin.get(f"/api/v1/tickets/{opened}/suggestion").json()["status"] == "pending"
+        db.expire_all()
+        assert [s.ticket_id for s in db.query(Suggestion)] == [opened]
+        # Saving other settings leaves the switch and the queued draft alone.
+        assert admin.put(URL, json=chat).json()["draft_every_mail"] is False
+        assert db.query(Suggestion).count() == 1
