@@ -18,7 +18,7 @@ from ..auth import current_user, require_role
 from ..db import get_db
 from ..errors import ApiError
 from ..kb_index import reindex_all, reindex_document
-from ..llm import extract_text
+from ..llm import explain, extract_text
 from ..models import AppUser, KbChunk, KbDocument, Store
 from ..schemas import KbAskIn, KbAskOut, KbDocumentFromUrl, KbDocumentIn, KbDocumentOut, KbDocumentPatch
 from ..webfetch import fetch_url_text
@@ -40,7 +40,7 @@ def ask(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depends(curre
     except RuntimeError:
         raise ApiError(400, "not_configured", "The AI assistant is not configured yet.")
     except Exception as exc:  # noqa: BLE001 - surface provider errors to the user
-        raise ApiError(502, "assistant_failed", f"The assistant could not answer: {str(exc)[:200]}")
+        raise ApiError(502, "assistant_failed", f"The assistant could not answer: {explain(exc)}")
     return KbAskOut(answer=answer, sources=sources)
 
 
@@ -60,10 +60,10 @@ def ask_stream(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depend
         first = next(pieces, "")
     except RuntimeError as exc:
         if str(exc) != "not_configured":
-            raise ApiError(502, "assistant_failed", f"The assistant could not answer: {str(exc)[:200]}") from exc
+            raise ApiError(502, "assistant_failed", f"The assistant could not answer: {explain(exc)}") from exc
         raise ApiError(400, "not_configured", "The AI assistant is not configured yet.") from exc
     except Exception as exc:  # noqa: BLE001 - surface provider errors to the user
-        raise ApiError(502, "assistant_failed", f"The assistant could not answer: {str(exc)[:200]}") from exc
+        raise ApiError(502, "assistant_failed", f"The assistant could not answer: {explain(exc)}") from exc
 
     def events():
         def event(data: dict) -> str:
@@ -75,7 +75,7 @@ def ask_stream(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depend
             for piece in pieces:
                 yield event({"text": piece})
         except Exception as exc:  # noqa: BLE001 - the response has started, so report it in the stream
-            yield event({"error": f"The answer was cut off: {str(exc)[:200]}"})
+            yield event({"error": f"The answer was cut off: {explain(exc)}"})
 
     # text/event-stream makes Caddy pass each piece on at once instead of buffering it.
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

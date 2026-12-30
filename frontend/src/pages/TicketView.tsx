@@ -726,7 +726,12 @@ function SuggestionPanel({ ticketId, onUse }: { ticketId: number; onUse: (text: 
         )}
       </Group>
 
-      {s.status === "pending" && (
+      {s.status === "pending" && s.error && (
+        <Text size="sm" c="dimmed">
+          The draft is waiting: {s.error} It is written by itself once that is solved.
+        </Text>
+      )}
+      {s.status === "pending" && !s.error && (
         <Group gap="xs">
           <Loader size="xs" />
           <Text size="sm" c="dimmed">

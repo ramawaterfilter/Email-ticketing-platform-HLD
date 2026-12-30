@@ -344,7 +344,7 @@ def thread_summary(
     """
     from sqlalchemy.dialects.postgresql import insert
 
-    from ..llm import get_config, summarize_thread, summary_messages
+    from ..llm import explain, get_config, summarize_thread, summary_messages
 
     t = _visible(db, user, ticket_id)
     messages = summary_messages(db, t.id)
@@ -367,7 +367,7 @@ def thread_summary(
     try:
         bullets = summarize_thread(cfg, subject, pairs)
     except Exception as exc:  # noqa: BLE001 - provider errors are shown on the card
-        raise ApiError(502, "summary_failed", f"The AI could not summarise this thread: {str(exc)[:200]}") from exc
+        raise ApiError(502, "summary_failed", f"The AI could not summarise this thread: {explain(exc)}") from exc
     values = {"last_message_id": last_id, "bullets": bullets, "model": cfg.model, "created_at": func.now()}
     db.execute(  # upsert: two people may open the ticket at the same moment
         insert(TicketSummary).values(ticket_id=ticket_id, **values)
