@@ -51,13 +51,15 @@ def ask_stream(body: KbAskIn, db: Session = Depends(get_db), _: AppUser = Depend
     Server-sent events: one {"sources": [...]}, then {"text": "..."} pieces, and {"error": "..."} if
     the provider fails halfway. A failure before the first piece is an ordinary error response.
     """
-    from ..llm import _chat_stream, kb_question_prompt
+    from ..llm import NO_CONTENT, _chat_stream, kb_question_prompt
 
     try:
-        cfg, system_text, sources = kb_question_prompt(db, body.question)
+        cfg, system_text, prompt, sources = kb_question_prompt(db, body.question)
         db.commit()  # give the database connection back before the slow part
-        pieces = _chat_stream(cfg, system_text, body.question)
+        pieces = _chat_stream(cfg, system_text, prompt, steady=True)
         first = next(pieces, "")
+        if not first:  # a model can use up its whole budget on thinking
+            raise ValueError(NO_CONTENT)
     except RuntimeError as exc:
         if str(exc) != "not_configured":
             raise ApiError(502, "assistant_failed", f"The assistant could not answer: {explain(exc)}") from exc

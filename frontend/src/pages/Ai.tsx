@@ -6,6 +6,7 @@ import {
   Card,
   Divider,
   Group,
+  NumberInput,
   PasswordInput,
   SegmentedControl,
   Stack,
@@ -27,6 +28,9 @@ type LlmSettings = {
   apply_priority: boolean;
   fast: boolean;
   draft_every_mail: boolean;
+  temperature: number | null;
+  max_tokens: number;
+  kb_passages: number;
   embedding_model: string | null;
   embedding_base_url: string | null;
   embedding_configured: boolean;
@@ -36,6 +40,7 @@ type LlmSettings = {
 const PRESETS = [
   { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", model: "gpt-4o" },
   { label: "NVIDIA NIM", base: "https://integrate.api.nvidia.com/v1", model: "nvidia/nemotron-3.5-lightning-30b-a3b" },
+  { label: "NVIDIA NIM (more accurate)", base: "https://integrate.api.nvidia.com/v1", model: "nvidia/nemotron-3-ultra-550b-a55b" },
   { label: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openai/gpt-4o" },
   { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
   { label: "Local (Ollama)", base: "http://localhost:11434/v1", model: "llama3.1" },
@@ -52,6 +57,10 @@ export default function Ai() {
   const [applyPriority, setApplyPriority] = useState(true);
   const [fast, setFast] = useState(true);
   const [draftEveryMail, setDraftEveryMail] = useState(true);
+  // "" = left blank, which means the default.
+  const [temperature, setTemperature] = useState<number | string>("");
+  const [maxTokens, setMaxTokens] = useState<number | string>("");
+  const [kbPassages, setKbPassages] = useState<number | string>("");
   const [embeddingModel, setEmbeddingModel] = useState("");
   const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState("");
   const [embeddingKey, setEmbeddingKey] = useState("");
@@ -65,6 +74,9 @@ export default function Ai() {
       setApplyPriority(current.data.apply_priority);
       setFast(current.data.fast);
       setDraftEveryMail(current.data.draft_every_mail);
+      setTemperature(current.data.temperature ?? "");
+      setMaxTokens(current.data.max_tokens);
+      setKbPassages(current.data.kb_passages);
       setEmbeddingModel(current.data.embedding_model ?? "");
       setEmbeddingBaseUrl(current.data.embedding_base_url ?? "");
     }
@@ -80,6 +92,9 @@ export default function Ai() {
         apply_priority: applyPriority,
         fast,
         draft_every_mail: draftEveryMail,
+        temperature: temperature === "" ? null : Number(temperature),
+        max_tokens: maxTokens === "" ? null : Number(maxTokens),
+        kb_passages: kbPassages === "" ? null : Number(kbPassages),
         embedding_model: embeddingModel.trim(),
         embedding_base_url: embeddingBaseUrl.trim(),
         // Only send keys if the admin typed one, so saving other fields keeps them.
@@ -186,6 +201,47 @@ export default function Ai() {
             checked={applyPriority}
             onChange={(e) => setApplyPriority(e.currentTarget.checked)}
           />
+
+          <Divider my="xs" label="Answer tuning" labelPosition="left" />
+          {provider === "openai" && (
+            <>
+              <NumberInput
+                label="Temperature"
+                description="0 gives the same careful answer every time; higher varies the wording and makes mistakes more likely. Leave blank for automatic: 0 with Fast answers on, the model's own default with it off."
+                placeholder="Automatic"
+                min={0}
+                max={2}
+                step={0.1}
+                decimalScale={2}
+                value={temperature}
+                onChange={setTemperature}
+              />
+              <NumberInput
+                label="Longest answer (tokens)"
+                description="Hidden thinking counts too, so with Fast answers off a low limit can leave no room for the answer. Leave blank for 8,000."
+                placeholder="8,000"
+                min={500}
+                max={32000}
+                step={500}
+                allowDecimal={false}
+                thousandSeparator=","
+                value={maxTokens}
+                onChange={setMaxTokens}
+              />
+            </>
+          )}
+          {embeddingModel.trim() && (
+            <NumberInput
+              label="Knowledge base passages per answer"
+              description="How many of the best matching passages the AI gets to read. More finds rare details but costs more tokens and can distract the model. Leave blank for 24."
+              placeholder="24"
+              min={3}
+              max={60}
+              allowDecimal={false}
+              value={kbPassages}
+              onChange={setKbPassages}
+            />
+          )}
 
           <Divider my="xs" label="Embeddings — semantic search over the knowledge base" labelPosition="left" />
           <TextInput

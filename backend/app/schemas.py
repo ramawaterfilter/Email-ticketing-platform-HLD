@@ -497,6 +497,9 @@ class LlmSettingsOut(Out):
     apply_priority: bool
     fast: bool  # skip the model's long hidden thinking
     draft_every_mail: bool  # false = draft only when a ticket is opened
+    temperature: float | None  # null = automatic
+    max_tokens: int  # output limit of one answer, hidden thinking included
+    kb_passages: int  # knowledge base passages sent with a question or draft
     embedding_model: str | None  # set = semantic KB retrieval is on
     embedding_base_url: str | None
     embedding_configured: bool  # a dedicated embedding key is saved
@@ -510,6 +513,10 @@ class LlmSettingsIn(In):
     apply_priority: bool | None = None  # let the AI set ticket priority; omit to keep current
     fast: bool | None = None  # omit to keep current
     draft_every_mail: bool | None = None  # omit to keep current
+    # Omit these three to keep them; null puts back the default.
+    temperature: float | None = Field(None, ge=0, le=2)
+    max_tokens: int | None = Field(None, ge=500, le=32_000)
+    kb_passages: int | None = Field(None, ge=3, le=60)
     embedding_model: str | None = Field(None, max_length=100)  # "" turns semantic retrieval off
     embedding_base_url: str | None = Field(None, max_length=300)  # optional separate embeddings endpoint
     embedding_api_key: str | None = Field(None, max_length=500)  # optional; omit to keep, "" clears

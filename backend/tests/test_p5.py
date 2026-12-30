@@ -38,6 +38,14 @@ def test_chunk_text_splits_long_with_overlap():
     assert all(len(c) <= 1000 for c in chunks)
 
 
+def test_chunk_text_keeps_policies_whole_and_headings_with_their_text():
+    refund, cancel = "Refund rule. " * 35, "Cancel rule. " * 60  # ~450 and ~780 characters
+    chunks = chunk_text(f"Refunds\n\n{refund}\n\nCancellations\n\n{cancel}\n\nShort one.\n\nShort two.")
+    assert [c.split("\n")[0] for c in chunks] == ["Refunds", "Cancellations", "Short one."]
+    assert chunks[0].endswith(refund.strip()) and chunks[1].endswith(cancel.strip())
+    assert chunks[2] == "Short one.\n\nShort two."
+
+
 def test_reindex_and_embed_pending(monkeypatch):
     _use_fake_embedder(monkeypatch)
     with SessionLocal() as db:
@@ -141,7 +149,7 @@ def test_answer_kb_question_grounds_in_retrieved_docs(monkeypatch):
     # Don't call a real LLM: echo the passages so we can assert what was retrieved.
     captured = {}
 
-    def fake_chat(cfg, system_text, user_text):
+    def fake_chat(cfg, system_text, user_text, **_):
         captured.update(system=system_text, question=user_text)
         return f"ANSWER using: {system_text[-200:]}"
 
@@ -161,8 +169,9 @@ def test_answer_kb_question_grounds_in_retrieved_docs(monkeypatch):
         answer, sources = llm.answer_kb_question(db, "how do I get a refund?")
         assert answer.startswith("ANSWER using:")
         assert any(s["title"] == "Refunds" for s in sources)  # cross-store search found the nearest doc
-        assert captured["question"] == "how do I get a refund?"
-        instructions, passages = captured["system"].split("POLICY AND REFERENCE PASSAGES:\n", 1)
+        instructions = captured["system"]
+        passages, after = captured["question"].split("</passages>", 1)
+        assert "Question: how do I get a refund?" in after
         assert "plain-text bullet points starting with •, normally 1–5 bullets" in instructions
         assert "Needs clarification:" in instructions
         assert "question is ambiguous" in instructions

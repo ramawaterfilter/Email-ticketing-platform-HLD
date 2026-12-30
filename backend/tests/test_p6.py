@@ -131,3 +131,38 @@ def test_drafts_can_be_limited_to_tickets_someone_opens(login):
         # Saving other settings leaves the switch and the queued draft alone.
         assert admin.put(URL, json=chat).json()["draft_every_mail"] is False
         assert db.query(Suggestion).count() == 1
+
+
+def test_answer_tuning_is_saved_used_and_put_back(login, monkeypatch):
+    from app import kb_index
+    from app.db import SessionLocal
+    from app.llm import get_config
+    from app.models import KbDocument
+
+    from test_p5 import FakeEmbedder
+
+    admin = login("boss@example.com")
+    chat = {"provider": "openai", "model": "gpt", "base_url": "http://openai/v1"}
+    first = admin.put(URL, json={**chat, "api_key": "k"}).json()
+    assert (first["temperature"], first["max_tokens"], first["kb_passages"]) == (None, 8000, 24)
+
+    assert admin.put(URL, json={**chat, "temperature": 0, "max_tokens": 1500, "kb_passages": 3}).status_code == 200
+    saved = admin.put(URL, json=chat).json()  # left out = kept, and 0 is a real choice, not "blank"
+    assert (saved["temperature"], saved["max_tokens"], saved["kb_passages"]) == (0, 1500, 3)
+    with SessionLocal() as db:
+        cfg = get_config(db)
+        assert (cfg.temperature, cfg.max_tokens) == (0, 1500)
+        monkeypatch.setattr(kb_index, "get_embedder", lambda _db: FakeEmbedder())
+        for i in range(5):
+            doc = KbDocument(title=f"Doc {i}", body_text="Refund rules.")
+            db.add(doc)
+            db.flush()
+            kb_index.reindex_document(db, doc)
+        db.commit()
+        kb_index.embed_pending_chunks(db)
+        assert len(kb_index.retrieve(db, None, "refund", FakeEmbedder())[1]) == 3
+
+    back = admin.put(URL, json={**chat, "temperature": None, "max_tokens": None, "kb_passages": None}).json()
+    assert (back["temperature"], back["max_tokens"], back["kb_passages"]) == (None, 8000, 24)
+    for wrong in ({"temperature": 3}, {"max_tokens": 10}, {"kb_passages": 0}):
+        assert admin.put(URL, json={**chat, **wrong}).status_code == 422

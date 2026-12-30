@@ -274,7 +274,8 @@ def list_audit(db: Session = Depends(get_db), limit: int = 200, action: str | No
 
 @router.get("/settings/llm", response_model=LlmSettingsOut, dependencies=[Depends(admin)])
 def get_llm(db: Session = Depends(get_db)):
-    from ..llm import get_config
+    from ..kb_index import RETRIEVE_K
+    from ..llm import MAX_TOKENS, get_config
 
     row = db.get(Setting, "llm")
     v = row.value if row and row.value else {}
@@ -287,6 +288,9 @@ def get_llm(db: Session = Depends(get_db)):
         apply_priority=v.get("apply_priority", True),
         fast=v.get("fast", True),
         draft_every_mail=v.get("draft_every_mail", True),
+        temperature=v.get("temperature"),
+        max_tokens=v.get("max_tokens") or MAX_TOKENS,
+        kb_passages=v.get("kb_passages") or RETRIEVE_K,
         embedding_model=v.get("embedding_model") or None,
         embedding_base_url=v.get("embedding_base_url") or None,
         embedding_configured=bool(v.get("embedding_api_key_enc")),
@@ -338,6 +342,9 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
         if not body.draft_every_mail and old.get("draft_every_mail", True):
             # Drop the backlog too; a ticket that is opened queues its draft again.
             db.execute(delete(Suggestion).where(Suggestion.status == "pending"))
+    for name in ("temperature", "max_tokens", "kb_passages"):
+        if name in body.model_fields_set:
+            v[name] = getattr(body, name)
     if body.embedding_model is not None:  # "" turns semantic retrieval off
         v["embedding_model"] = body.embedding_model.strip() or None
     if body.embedding_base_url is not None:
@@ -345,11 +352,13 @@ def put_llm(body: LlmSettingsIn, db: Session = Depends(get_db), actor: AppUser =
     if body.embedding_api_key is not None:  # None = keep; "" = clear
         key = body.embedding_api_key.strip()
         v["embedding_api_key_enc"] = encrypt(key) if key else None
-    if any(v.get(k) != old.get(k) for k in v if k not in ("apply_priority", "fast", "draft_every_mail")):
+    unrelated = ("apply_priority", "fast", "draft_every_mail", "temperature", "max_tokens", "kb_passages")
+    if any(v.get(k) != old.get(k) for k in v if k not in unrelated):
         _require_working_embeddings(db, v)
     # Never log key values — only whether they changed.
     log_audit(db, actor, "llm.settings", target_type="setting", target_id="llm",
               summary="Updated AI provider settings", provider=v.get("provider"), model=v.get("model"),
+              temperature=v.get("temperature"), max_tokens=v.get("max_tokens"), kb_passages=v.get("kb_passages"),
               embedding_model=v.get("embedding_model"), api_key_changed=body.api_key is not None,
               embedding_key_changed=body.embedding_api_key is not None)
     _put_setting(db, "llm", v)

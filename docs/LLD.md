@@ -236,7 +236,7 @@ Prompt assembly uses:
 
 - Store guidance and store/shared policies. Whole-KB fallback has a 60,000-character policy-text budget.
 - Recent thread content bounded to 20,000 characters.
-- When embeddings are configured, up to 10 nearest chunks of active KB documents ranked by cosine distance, with a 12,000-character passage budget; failure or no usable results falls back to whole-KB context.
+- When embeddings are configured, the nearest chunks of active KB documents ranked by cosine distance (24 unless the admin sets another number, with a budget of 500 characters per passage); failure or no usable results falls back to whole-KB context.
 - Up to five Shopify orders for the ticket customer's email from the ticket store. Lookup failure does not block the draft.
 - Up to five same-store resolved/closed tickets matched by PostgreSQL full-text ranking of subjects, with bounded question/answer examples and an approximate 8,000-character budget.
 
@@ -246,7 +246,7 @@ Most of a reasoning model's response time is hidden thinking, so by default (`se
 
 `POST /tickets/{id}/summary` returns two to six bullets about the whole thread. The result is saved and reused until a newer mail joins the thread. Internal notes and replies that were not sent are never included.
 
-KB documents support pasted text, file extraction, and URL import/refresh. Chunking uses 1,000 characters with 150-character overlap. Each worker pass selects up to 200 unembedded chunks and sends batches of 64 to the embedding provider. Text-preserving refresh retains existing embeddings. A vector counts only for the model that produced it: after the embedding model changes, retrieval ignores the old vectors and the worker embeds the chunks again. Saving AI settings runs the embedding model once and refuses settings under which it fails. The policy-question helper searches the whole KB and streams its answer; ticket draft retrieval is scoped to the ticket store plus shared chunks.
+KB documents support pasted text, file extraction, and URL import/refresh. Documents are split at blank lines: short paragraphs are joined up to 500 characters, a heading stays with the text below it, and only a paragraph over 1,000 characters is cut (150-character overlap). Documents stored before a chunking change keep their old chunks until Reindex is pressed on the Knowledge base page. Each worker pass selects up to 200 unembedded chunks and sends batches of 64 to the embedding provider. Text-preserving refresh retains existing embeddings. A vector counts only for the model that produced it: after the embedding model changes, retrieval ignores the old vectors and the worker embeds the chunks again. Saving AI settings runs the embedding model once and refuses settings under which it fails. The policy-question helper searches the whole KB and streams its answer, with the question placed after the passages; quick answers and quick drafts use temperature 0 where the model allows it, unless the admin sets a temperature on the AI assistant page (the output limit is set there too); ticket draft retrieval is scoped to the ticket store plus shared chunks.
 
 ## 9. HTTP surface
 

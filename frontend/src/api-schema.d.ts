@@ -1254,6 +1254,12 @@ export interface components {
             fast?: boolean | null;
             /** Draft Every Mail */
             draft_every_mail?: boolean | null;
+            /** Temperature */
+            temperature?: number | null;
+            /** Max Tokens */
+            max_tokens?: number | null;
+            /** Kb Passages */
+            kb_passages?: number | null;
             /** Embedding Model */
             embedding_model?: string | null;
             /** Embedding Base Url */
@@ -1277,6 +1283,12 @@ export interface components {
             fast: boolean;
             /** Draft Every Mail */
             draft_every_mail: boolean;
+            /** Temperature */
+            temperature: number | null;
+            /** Max Tokens */
+            max_tokens: number;
+            /** Kb Passages */
+            kb_passages: number;
             /** Embedding Model */
             embedding_model: string | null;
             /** Embedding Base Url */
