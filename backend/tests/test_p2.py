@@ -454,7 +454,7 @@ def test_models_that_want_max_completion_tokens_work(monkeypatch):
     monkeypatch.setattr(openai, "OpenAI", lambda **kw: fake)
 
     assert llm._chat_text(llm.LlmConfig("openai", "new-model", None, "k"), "system", "question") == reply
-    assert "max_tokens" not in calls[-1] and calls[-1]["max_completion_tokens"] == 4000
+    assert "max_tokens" not in calls[-1] and calls[-1]["max_completion_tokens"] == 8000
 
     result = llm.OpenAISuggester("k", None, "new-model").suggest(system=[{"type": "text", "text": "s"}], user_text="u")
     assert result.suggested_reply == "Hello"
@@ -471,7 +471,7 @@ def test_other_providers_keep_max_tokens_and_other_errors_are_not_retried(monkey
     calls = []
     monkeypatch.setattr(openai, "OpenAI", lambda **kw: _openai_client(calls, "ok", rejects={}))
     assert llm._chat_text(cfg, "s", "q") == "ok"
-    assert len(calls) == 1 and calls[0]["max_tokens"] == 4000
+    assert len(calls) == 1 and calls[0]["max_tokens"] == 8000
 
     calls.clear()
     monkeypatch.setattr(openai, "OpenAI", lambda **kw: _openai_client(calls, "ok", rejects={"max_tokens": "Invalid API key"}))
@@ -509,9 +509,9 @@ def test_chat_answer_is_streamed_with_its_sources(login, monkeypatch):
     from app import llm
 
     cfg = llm.LlmConfig("openai", "m", None, "k")
-    monkeypatch.setattr(llm, "kb_question_prompt", lambda db, q: (cfg, "system", [{"id": 1, "title": "Refunds"}]))
+    monkeypatch.setattr(llm, "kb_question_prompt", lambda db, q: (cfg, "system", "prompt", [{"id": 1, "title": "Refunds"}]))
 
-    def pieces(cfg, system, question):
+    def pieces(cfg, system, question, **_):
         yield "30 "
         yield "days"
         raise RuntimeError("connection lost")
@@ -523,13 +523,36 @@ def test_chat_answer_is_streamed_with_its_sources(login, monkeypatch):
     assert events[:3] == [{"sources": [{"id": 1, "title": "Refunds"}]}, {"text": "30 "}, {"text": "days"}]
     assert "connection lost" in events[3]["error"]
 
-    def broken(cfg, system, question):
+    def broken(cfg, system, question, **_):
         raise RuntimeError("quota")
         yield
 
     monkeypatch.setattr(llm, "_chat_stream", broken)
     r = login(BOSS).post("/api/v1/kb/ask/stream", json={"question": "How long?"})
     assert r.status_code == 502 and "quota" in r.json()["detail"]
+
+    # All thinking and no answer: say so instead of showing an empty bubble.
+    monkeypatch.setattr(llm, "_chat_stream", lambda *a, **kw: iter(()))
+    r = login(BOSS).post("/api/v1/kb/ask/stream", json={"question": "How long?"})
+    assert r.status_code == 502 and "no answer" in r.json()["detail"]
+
+
+def test_quick_answers_do_not_vary_and_a_model_may_refuse_that():
+    from app.llm import _openai_chat, _temperature
+
+    def calls_for(model, fast=True, rejects=None, chosen=None):
+        calls = []
+        client = _openai_client(calls, "ok", rejects=rejects or {})
+        _openai_chat(client, model, [], 100, fast=fast, **_temperature(chosen, fast))
+        return calls
+
+    assert calls_for("steady")[0]["temperature"] == 0
+    assert "temperature" not in calls_for("steady", fast=False)[0]
+    assert calls_for("steady", fast=False, chosen=0.7)[0]["temperature"] == 0.7  # the admin decides
+    refuses = {"temperature": "Unsupported value: 'temperature' does not support 0 with this model."}
+    assert len(calls_for("own-default", rejects=refuses)) == 2
+    again = calls_for("own-default", rejects=refuses)
+    assert len(again) == 1 and "temperature" not in again[0]
 
 
 def test_drafts_are_written_several_at_once_newest_first(monkeypatch):

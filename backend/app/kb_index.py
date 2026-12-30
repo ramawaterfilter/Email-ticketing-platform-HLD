@@ -19,19 +19,48 @@ from .models import KbChunk, KbDocument, Setting
 
 log = logging.getLogger("kb_index")
 
-CHUNK_SIZE = 1000
+CHUNK_SIZE = 1000  # a paragraph longer than this is cut
 CHUNK_OVERLAP = 150
+CHUNK_TARGET = 500  # shorter paragraphs are joined up to this
+HEADING_CHARS = 100  # a line this short without a full stop is a heading: it stays with the text below it
 EMBED_BATCH = 64
-RETRIEVE_K = 10
-RETRIEVE_CHARS = 12_000  # budget for retrieved passages in the prompt
+RETRIEVE_K = 24  # passages per question unless the admin chose another number
 
 
 def chunk_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
-    text = re.sub(r"\n{3,}", "\n\n", (text or "").strip())
-    if not text:
-        return []
-    if len(text) <= size:
-        return [text]
+    """Split at blank lines, so that a passage is about one thing and is not cut in the middle.
+
+    Fixed-size pieces mixed the end of one policy with the start of the next; search then missed the
+    right one, and the model answered from its neighbour.
+    """
+    paragraphs: list[str] = []
+    heading = ""
+    for part in re.split(r"\n\s*\n", (text or "").strip()):
+        part = f"{heading}\n\n{part.strip()}" if heading else part.strip()
+        heading = part if len(part) <= HEADING_CHARS and not part.endswith((".", "!", "?")) else ""
+        if not heading:
+            paragraphs.append(part)
+    if heading:
+        paragraphs.append(heading)
+
+    chunks: list[str] = []
+    current = ""
+    for paragraph in paragraphs:
+        joined = f"{current}\n\n{paragraph}" if current else paragraph
+        if len(joined) <= CHUNK_TARGET:
+            current = joined
+            continue
+        if current:
+            chunks.append(current)
+        current = paragraph
+        if len(paragraph) > size:
+            *whole, current = _windows(paragraph, size, overlap)
+            chunks.extend(whole)
+    return [*chunks, current] if current else chunks
+
+
+def _windows(text: str, size: int, overlap: int) -> list[str]:
+    """Overlapping pieces of a text that has no blank lines to split at."""
     chunks: list[str] = []
     start = 0
     step = max(size - overlap, 1)
@@ -93,6 +122,9 @@ class Embedder:
     def embed(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
         extra = {"extra_body": {"input_type": input_type, "truncate": "END"}} if self._nvidia else {}
         client = self._client
+        if input_type == "query" and "mxbai-embed" in self.model.lower():
+            # This model is trained to get questions, and only questions, with this sentence in front.
+            texts = [f"Represent this sentence for searching relevant passages: {t}" for t in texts]
         if input_type == "query":  # someone is waiting: give up soon, the caller can do without
             client = client.with_options(timeout=15, max_retries=0)
         resp = client.embeddings.create(model=self.model, input=texts, **extra)
@@ -221,13 +253,16 @@ def embed_pending_chunks(db: Session, limit: int = 200) -> int:
 
 
 def retrieve(
-    db: Session, store_id: int | None, query: str, embedder: Embedder, k: int = RETRIEVE_K, budget: int = RETRIEVE_CHARS
+    db: Session, store_id: int | None, query: str, embedder: Embedder, k: int | None = None
 ) -> tuple[str, list[dict]]:
     """Return (passages_text, documents_used) for the chunks nearest to the query.
 
     store_id scopes to that store's docs plus shared ones; pass None to search
     the whole knowledge base (every store + shared), e.g. for the policy helper.
     """
+    if k is None:
+        row = db.get(Setting, "llm")
+        k = (row.value if row and row.value else {}).get("kb_passages") or RETRIEVE_K
     query_vec = embedder.embed([query], input_type="query")[0]
     scope_filter = (
         true() if store_id is None else ((KbChunk.store_id == store_id) | (KbChunk.store_id.is_(None)))
@@ -243,7 +278,7 @@ def retrieve(
     ).all()
     parts: list[str] = []
     used: dict[int, str] = {}
-    left = budget
+    left = k * CHUNK_TARGET  # characters; older, longer chunks fill it with fewer passages
     for chunk in rows:
         if left <= 0:
             break

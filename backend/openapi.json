@@ -3601,6 +3601,45 @@
             ],
             "title": "Draft Every Mail"
           },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 2.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 32000.0,
+                "minimum": 500.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "kb_passages": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60.0,
+                "minimum": 3.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kb Passages"
+          },
           "embedding_model": {
             "anyOf": [
               {
@@ -3696,6 +3735,25 @@
             "type": "boolean",
             "title": "Draft Every Mail"
           },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "title": "Max Tokens"
+          },
+          "kb_passages": {
+            "type": "integer",
+            "title": "Kb Passages"
+          },
           "embedding_model": {
             "anyOf": [
               {
@@ -3732,6 +3790,9 @@
           "apply_priority",
           "fast",
           "draft_every_mail",
+          "temperature",
+          "max_tokens",
+          "kb_passages",
           "embedding_model",
           "embedding_base_url",
           "embedding_configured"
