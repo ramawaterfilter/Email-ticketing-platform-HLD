@@ -266,6 +266,16 @@ def is_enabled(db: Session) -> bool:
     return get_config(db) is not None
 
 
+def drafts_for_every_mail(db: Session) -> bool:
+    """Whether new mail gets a draft at once (default), or only when someone opens the ticket.
+
+    Drafting on opening saves the tokens of every mail nobody opens. The priority tag comes with the
+    draft, so it then appears on opening too.
+    """
+    row = db.get(Setting, "llm")
+    return is_enabled(db) and bool((row.value if row and row.value else {}).get("draft_every_mail", True))
+
+
 def priority_auto_enabled(db: Session) -> bool:
     """Whether the AI's priority classification should set the ticket priority (default on)."""
     row = db.get(Setting, "llm")

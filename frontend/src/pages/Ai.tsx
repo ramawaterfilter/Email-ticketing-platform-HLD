@@ -26,6 +26,7 @@ type LlmSettings = {
   configured: boolean;
   apply_priority: boolean;
   fast: boolean;
+  draft_every_mail: boolean;
   embedding_model: string | null;
   embedding_base_url: string | null;
   embedding_configured: boolean;
@@ -50,6 +51,7 @@ export default function Ai() {
   const [apiKey, setApiKey] = useState("");
   const [applyPriority, setApplyPriority] = useState(true);
   const [fast, setFast] = useState(true);
+  const [draftEveryMail, setDraftEveryMail] = useState(true);
   const [embeddingModel, setEmbeddingModel] = useState("");
   const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState("");
   const [embeddingKey, setEmbeddingKey] = useState("");
@@ -62,6 +64,7 @@ export default function Ai() {
       setBaseUrl(current.data.base_url ?? "");
       setApplyPriority(current.data.apply_priority);
       setFast(current.data.fast);
+      setDraftEveryMail(current.data.draft_every_mail);
       setEmbeddingModel(current.data.embedding_model ?? "");
       setEmbeddingBaseUrl(current.data.embedding_base_url ?? "");
     }
@@ -76,6 +79,7 @@ export default function Ai() {
         base_url: provider === "openai" ? baseUrl.trim() || null : null,
         apply_priority: applyPriority,
         fast,
+        draft_every_mail: draftEveryMail,
         embedding_model: embeddingModel.trim(),
         embedding_base_url: embeddingBaseUrl.trim(),
         // Only send keys if the admin typed one, so saving other fields keeps them.
@@ -169,6 +173,12 @@ export default function Ai() {
             description="Reasoning models think for a long time before they write. This keeps that short, so chat, drafts and summaries come many times faster. Turn it off if the answers are not careful enough. Has no effect on models that do not think first."
             checked={fast}
             onChange={(e) => setFast(e.currentTarget.checked)}
+          />
+          <Switch
+            label="Draft a reply for every new mail"
+            description="Turn this off to use far fewer tokens: the draft is then written when someone opens the ticket, which takes a few seconds. The AI's priority tag comes with the draft, so tickets nobody has opened stay on normal and do not show up under High intent."
+            checked={draftEveryMail}
+            onChange={(e) => setDraftEveryMail(e.currentTarget.checked)}
           />
           <Switch
             label="Set ticket priority from the AI classification"

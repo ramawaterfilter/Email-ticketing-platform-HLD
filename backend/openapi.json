@@ -3590,6 +3590,17 @@
             ],
             "title": "Fast"
           },
+          "draft_every_mail": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Every Mail"
+          },
           "embedding_model": {
             "anyOf": [
               {
@@ -3681,6 +3692,10 @@
             "type": "boolean",
             "title": "Fast"
           },
+          "draft_every_mail": {
+            "type": "boolean",
+            "title": "Draft Every Mail"
+          },
           "embedding_model": {
             "anyOf": [
               {
@@ -3716,6 +3731,7 @@
           "configured",
           "apply_priority",
           "fast",
+          "draft_every_mail",
           "embedding_model",
           "embedding_base_url",
           "embedding_configured"

@@ -1252,6 +1252,8 @@ export interface components {
             apply_priority?: boolean | null;
             /** Fast */
             fast?: boolean | null;
+            /** Draft Every Mail */
+            draft_every_mail?: boolean | null;
             /** Embedding Model */
             embedding_model?: string | null;
             /** Embedding Base Url */
@@ -1273,6 +1275,8 @@ export interface components {
             apply_priority: boolean;
             /** Fast */
             fast: boolean;
+            /** Draft Every Mail */
+            draft_every_mail: boolean;
             /** Embedding Model */
             embedding_model: string | null;
             /** Embedding Base Url */
